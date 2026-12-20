@@ -1,0 +1,45 @@
+# When Something Goes Wrong
+
+kpm prints one line starting with `Error:` and exits with code 1. These are the ones you are most likely to meet.
+
+## `no Google credentials found, run gcloud auth application-default login`
+
+You are not signed in for programs, even if `gcloud` itself works. Run the command in the message. [Sign In to Google](../getting-started/sign-in.md) explains why there are two logins.
+
+## `no google profile is selected`
+
+A command needed a profile and none is selected. Either select one:
+
+```console
+$ kpm profile google select releases
+```
+
+or name one on the command with `--profile`.
+
+## `there is no google profile named ...`
+
+The name does not match a profile. `kpm profile google list` shows the ones you have.
+
+## `request to the registry failed: ...`
+
+kpm reached Google and was refused, or could not reach it at all. The rest of the message says which.
+
+- **A 403 status** means your account may not read the repository. Ask its owner for the Artifact Registry Reader role.
+- **A 404 status** usually means the project, location or repository in the profile is wrong, or the package or version does not exist. Check with `kpm profile google get`.
+- **A connection error** means the machine is offline or something is blocking the request.
+
+## `... does not match its checksum`
+
+The archive that arrived is not the one that was published. Run the pull again; if it happens twice, the archive or its checksum on the registry is wrong and whoever published it needs to know. Nothing is kept from a failed pull.
+
+## `... does not hold a SHA-256 checksum`
+
+The `.sha256` file on the registry is not in the form kpm reads. See [the checksum file](repository.md#the-checksum-file).
+
+## `version ... of the local package ... has no ...`
+
+The archive unpacked, but there is no executable named after the package inside it. See [the archive](repository.md#the-archive).
+
+## `there is no local package named ...`
+
+You tried to run or list a package that has not been pulled. `kpm bin list-local` shows what is in the store.

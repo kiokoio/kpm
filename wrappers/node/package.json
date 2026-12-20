@@ -1,0 +1,27 @@
+{
+  "name": "@kiokoio/kpm",
+  "version": "0.1.0",
+  "description": "Node wrapper for kpm, a package manager for binaries. Calls the kpm C library.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kiokoio/kpm.git",
+    "directory": "wrappers/node"
+  },
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "lib/"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "koffi": "^3.5.1"
+  }
+}

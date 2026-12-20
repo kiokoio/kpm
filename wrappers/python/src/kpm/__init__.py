@@ -1,0 +1,81 @@
+"""Python wrapper for kpm, a package manager for binaries.
+
+Pulls versioned binaries from a registry into a store on the local disk, keeps several
+versions side by side, and runs them. Everything is done by the kpm C library, which has to
+be installed; see `kpm.library` for where it is looked for.
+
+Every function takes `store=` to work in a store of the caller's own. Without it the default
+store is used, the same one the `kpm` command uses.
+"""
+
+from .bin_packages import (
+    create_package,
+    delete_package,
+    list_local_packages,
+    list_local_versions,
+    list_remote_packages,
+    list_remote_versions,
+    pull_latest,
+    pull_version,
+    run_inherited_stdio,
+    yield_path,
+)
+from .errors import (
+    ChecksumError,
+    CredentialsError,
+    InvalidArgumentError,
+    KpmError,
+    LibraryNotFoundError,
+    NotFoundError,
+    RequestError,
+    StoreError,
+    UnsupportedError,
+)
+from .profiles import (
+    GoogleProfile,
+    ProfileMeta,
+    Provider,
+    create_google_profile,
+    delete_profile,
+    edit_google_profile,
+    get_google_profile,
+    list_profiles,
+    read_meta,
+    select_profile,
+)
+from .store import Store
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "ChecksumError",
+    "CredentialsError",
+    "GoogleProfile",
+    "InvalidArgumentError",
+    "KpmError",
+    "LibraryNotFoundError",
+    "NotFoundError",
+    "ProfileMeta",
+    "Provider",
+    "RequestError",
+    "Store",
+    "StoreError",
+    "UnsupportedError",
+    "create_google_profile",
+    "create_package",
+    "delete_package",
+    "delete_profile",
+    "edit_google_profile",
+    "get_google_profile",
+    "list_local_packages",
+    "list_local_versions",
+    "list_profiles",
+    "list_remote_packages",
+    "list_remote_versions",
+    "pull_latest",
+    "pull_version",
+    "read_meta",
+    "run_inherited_stdio",
+    "select_profile",
+    "yield_path",
+]

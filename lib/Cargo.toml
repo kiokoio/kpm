@@ -1,0 +1,16 @@
+[package]
+name = "kpm-lib"
+version = "0.1.0"
+edition = "2024"
+description = "The C interface of kpm, as a dynamic library."
+license = "MIT"
+repository = "https://github.com/kiokoio/kpm"
+# released through GitHub with the kpm binary, not crates.io
+publish = false
+
+[lib]
+# libkpm_lib.so, libkpm_lib.dylib or kpm_lib.dll; the header is include/kpm.h
+crate-type = ["cdylib"]
+
+[dependencies]
+kpm-core = { path = "../core" }

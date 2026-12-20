@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kpm"
+version = "0.1.0"
+description = "Python wrapper for kpm, a package manager for binaries. Calls the kpm C library."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+# no dependencies: the C library is reached with ctypes from the standard library
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/kiokoio/kpm"
+
+[tool.setuptools.packages.find]
+where = ["src"]

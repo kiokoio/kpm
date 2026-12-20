@@ -1,0 +1,144 @@
+# Builds the kpm binary and the kpm C library for every supported platform and publishes the
+# builds as a GitHub release.
+#
+# Runs when a version tag is pushed. The tag has to be the version in bin/Cargo.toml with a
+# `v` in front, so a release of 0.1.0 is cut with:
+#
+#   git tag v0.1.0
+#   git push origin v0.1.0
+#
+# The release holds two archives per platform (.zip for Windows), with a .sha256 file beside
+# each:
+#
+#   kpm-<tag>-<target>.tar.gz          the kpm binary
+#   libkpm_lib-<tag>-<target>.tar.gz   the C library, as lib/ and include/kpm.h
+#
+# scripts/install.sh downloads the binary by that name, so the two have to change together.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  check-version:
+    name: Check the tag against the crate version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the tag with bin/Cargo.toml
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' bin/Cargo.toml | head -n 1)"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::the tag is $TAG but bin/Cargo.toml is at version $version"
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: check-version
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the Intel Mac build is cross compiled on an Apple silicon runner
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+          - target: x86_64-apple-darwin
+            runner: macos-latest
+          # the oldest Ubuntu on offer, so the binary runs against older versions of glibc
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+          - target: x86_64-pc-windows-msvc
+            runner: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add "$TARGET"
+
+      - name: Build
+        run: cargo build --release --locked -p kpm -p kpm-lib --target "$TARGET"
+
+      - name: Package
+        run: |
+          release="target/$TARGET/release"
+          mkdir -p dist stage/lib stage/include
+          cp lib/include/kpm.h stage/include/
+          cp LICENSE stage/
+
+          # the binary on its own, and the library with its header beside it
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # kpm_lib.dll is loaded at run time and kpm_lib.dll.lib is what a program links to
+            cp "$release/kpm_lib.dll" "$release/kpm_lib.dll.lib" stage/lib/
+            binary="kpm-$TAG-$TARGET.zip"
+            library="libkpm_lib-$TAG-$TARGET.zip"
+            (cd "$release" && 7z a "$GITHUB_WORKSPACE/dist/$binary" kpm.exe)
+            (cd stage && 7z a "$GITHUB_WORKSPACE/dist/$library" lib include LICENSE)
+          else
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              cp "$release/libkpm_lib.dylib" stage/lib/
+            else
+              cp "$release/libkpm_lib.so" stage/lib/
+            fi
+            binary="kpm-$TAG-$TARGET.tar.gz"
+            library="libkpm_lib-$TAG-$TARGET.tar.gz"
+            tar -czf "dist/$binary" -C "$release" kpm
+            tar -czf "dist/$library" -C stage lib include LICENSE
+          fi
+
+          cd dist
+          for archive in "$binary" "$library"; do
+            # `<hash>  <file name>`, the form `sha256sum --check` reads
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum "$archive" > "$archive.sha256"
+            else
+              shasum -a 256 "$archive" > "$archive.sha256"
+            fi
+            cat "$archive.sha256"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kpm-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l dist
+          gh release create "$TAG" dist/* --title "$TAG" --generate-notes --verify-tag

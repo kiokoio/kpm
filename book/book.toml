@@ -1,0 +1,16 @@
+[book]
+title = "kpm"
+description = "A package manager for binaries: pull versioned binaries from a registry, keep them side by side, and run them"
+authors = ["Kioko"]
+language = "en"
+src = "src"
+
+[build]
+create-missing = false
+
+[output.html]
+site-url = "/kpm/"
+git-repository-url = "https://github.com/kiokoio/kpm"
+edit-url-template = "https://github.com/kiokoio/kpm/edit/main/book/{path}"
+default-theme = "light"
+preferred-dark-theme = "navy"

@@ -1,0 +1,291 @@
+"""Binaries, in the local store and on a registry.
+
+Mirrors `kpm_core::api::bin_packages`. Each function takes `store=` to work in a store of
+the caller's own; without it the default store is used.
+
+The functions that talk to a registry wait for it, and normally sign in as the user. Given
+`store`, `registry_host` and `token` together they use those in place of the default store,
+the real registry and the user's login, so a test can point them at a stand-in server.
+"""
+
+import ctypes
+import sys
+from pathlib import Path
+from typing import List, Optional, Sequence
+
+from .library import call, call_for_list, call_for_text, check, encode, library, text_array
+from .profiles import Provider
+from .store import Store
+
+
+def create_package(package: str, version: str, *, store: Optional[Store] = None) -> Path:
+    """Creates the directory of a version of a package. A pull does this itself; this is for
+    putting a binary in the store by hand.
+
+    Args:
+        package: the name of the package.
+        version: the version of the package.
+        store: the store to create it in, or `None` for the default store.
+
+    Returns:
+        The path of the directory.
+    """
+    names = (encode(package, "package"), encode(version, "version"))
+    if store is None:
+        return Path(call_for_text("kpm_create_package", *names))
+    return Path(call_for_text("kpm_create_package_core", store.handle, *names))
+
+
+def delete_package(package: str, version: str, *, store: Optional[Store] = None) -> None:
+    """Deletes a version of a package. The package's directory goes with its last version.
+
+    Args:
+        package: the name of the package.
+        version: the version to delete.
+        store: the store the package is in, or `None` for the default store.
+
+    Raises:
+        NotFoundError: the package or the version is not in the store.
+    """
+    names = (encode(package, "package"), encode(version, "version"))
+    if store is None:
+        call("kpm_delete_package", *names)
+    else:
+        call("kpm_delete_package_core", store.handle, *names)
+
+
+def list_local_packages(*, store: Optional[Store] = None) -> List[str]:
+    """Lists the names of the packages in the store, in alphabetical order.
+
+    Args:
+        store: the store to list, or `None` for the default store.
+    """
+    if store is None:
+        return call_for_list("kpm_list_local_packages")
+    return call_for_list("kpm_list_local_packages_core", store.handle)
+
+
+def list_local_versions(package: str, *, store: Optional[Store] = None) -> List[str]:
+    """Lists the versions of a package in the store.
+
+    Args:
+        package: the name of the package.
+        store: the store the package is in, or `None` for the default store.
+
+    Raises:
+        NotFoundError: the package is not in the store.
+    """
+    if store is None:
+        return call_for_list("kpm_list_local_versions", encode(package, "package"))
+    return call_for_list(
+        "kpm_list_local_versions_core", store.handle, encode(package, "package")
+    )
+
+
+def yield_path(
+    package: str, version: Optional[str] = None, *, store: Optional[Store] = None
+) -> Path:
+    """Gives the full path of a package's binary, so it can be run directly.
+
+    Args:
+        package: the name of the package.
+        version: the version to give the binary of, or `None` for the latest local version.
+        store: the store the package is in, or `None` for the default store.
+
+    Raises:
+        NotFoundError: the package, the version or its binary is not in the store.
+    """
+    names = (encode(package, "package"), encode(version, "version"))
+    if store is None:
+        return Path(call_for_text("kpm_yield_path", *names))
+    return Path(call_for_text("kpm_yield_path_core", store.handle, *names))
+
+
+def run_inherited_stdio(
+    package: str,
+    args: Sequence[str] = (),
+    *,
+    version: Optional[str] = None,
+    store: Optional[Store] = None,
+) -> int:
+    """Runs a package's binary with this process's standard input, output and error, and
+    waits for it to finish.
+
+    The binary failing is not an error here: how it finished is the number given back.
+
+    Args:
+        package: the name of the package.
+        args: the arguments to give the binary.
+        version: the version to run, or `None` for the latest local version.
+        store: the store the package is in, or `None` for the default store.
+
+    Returns:
+        The binary's exit code, or -1 when it was stopped by a signal.
+
+    Raises:
+        NotFoundError: the package, the version or its binary is not in the store.
+    """
+    array, count = text_array(args, "args")
+    exit_code = ctypes.c_int32(-1)
+    names = (encode(package, "package"), encode(version, "version"))
+    # what Python has printed so far goes out first, so the two outputs stay in order
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if store is None:
+        status = library().kpm_run_inherited_stdio(*names, array, count, ctypes.byref(exit_code))
+    else:
+        status = library().kpm_run_inherited_stdio_core(
+            store.handle, *names, array, count, ctypes.byref(exit_code)
+        )
+    check(status)
+    return exit_code.value
+
+
+def _registry(
+    store: Optional[Store], registry_host: Optional[str], token: Optional[str]
+) -> Optional[tuple]:
+    """Works out which form of a registry function to call.
+
+    Returns:
+        `None` for the plain form, or the registry's address and the token for the form that
+        takes a store.
+
+    Raises:
+        ValueError: only some of `store`, `registry_host` and `token` were given.
+    """
+    given = [value is not None for value in (store, registry_host, token)]
+    if not any(given):
+        return None
+    if not all(given):
+        raise ValueError(
+            "`store`, `registry_host` and `token` go together: give all three or none"
+        )
+    return encode(registry_host, "registry_host"), encode(token, "token")
+
+
+def list_remote_packages(
+    *,
+    profile_name: Optional[str] = None,
+    provider: Provider = Provider.GOOGLE,
+    store: Optional[Store] = None,
+    registry_host: Optional[str] = None,
+    token: Optional[str] = None,
+) -> List[str]:
+    """Lists the names of the packages in a profile's repository.
+
+    Args:
+        profile_name: the name of the profile, or `None` for the provider's selected profile.
+        provider: the provider of the registry.
+        store: the store the profile is in; given with `registry_host` and `token`.
+        registry_host: the URL of the registry.
+        token: the bearer token for the registry.
+    """
+    registry = _registry(store, registry_host, token)
+    profile = encode(profile_name, "profile_name")
+    if registry is None:
+        return call_for_list("kpm_blocking_list_remote_packages", int(provider), profile)
+    return call_for_list(
+        "kpm_blocking_list_remote_packages_core", store.handle, int(provider), profile, *registry
+    )
+
+
+def list_remote_versions(
+    package: str,
+    *,
+    profile_name: Optional[str] = None,
+    provider: Provider = Provider.GOOGLE,
+    store: Optional[Store] = None,
+    registry_host: Optional[str] = None,
+    token: Optional[str] = None,
+) -> List[str]:
+    """Lists the versions of a package in a profile's repository.
+
+    Args:
+        package: the name of the package.
+        profile_name: the name of the profile, or `None` for the provider's selected profile.
+        provider: the provider of the registry.
+        store: the store the profile is in; given with `registry_host` and `token`.
+        registry_host: the URL of the registry.
+        token: the bearer token for the registry.
+    """
+    registry = _registry(store, registry_host, token)
+    names = (encode(profile_name, "profile_name"), encode(package, "package"))
+    if registry is None:
+        return call_for_list("kpm_blocking_list_remote_versions", int(provider), *names)
+    return call_for_list(
+        "kpm_blocking_list_remote_versions_core", store.handle, int(provider), *names, *registry
+    )
+
+
+def pull_version(
+    package: str,
+    version: str,
+    *,
+    profile_name: Optional[str] = None,
+    provider: Provider = Provider.GOOGLE,
+    store: Optional[Store] = None,
+    registry_host: Optional[str] = None,
+    token: Optional[str] = None,
+) -> Path:
+    """Pulls one version of a package for this machine: downloads it, checks it against its
+    published checksum and unpacks it. A version already in the store is not pulled again,
+    and a failed pull leaves nothing behind.
+
+    Args:
+        package: the name of the package.
+        version: the version to pull.
+        profile_name: the name of the profile, or `None` for the provider's selected profile.
+        provider: the provider of the registry.
+        store: the store to pull into; given with `registry_host` and `token`.
+        registry_host: the URL of the registry.
+        token: the bearer token for the registry.
+
+    Returns:
+        The path of the binary.
+    """
+    registry = _registry(store, registry_host, token)
+    names = (
+        encode(profile_name, "profile_name"),
+        encode(package, "package"),
+        encode(version, "version"),
+    )
+    if registry is None:
+        return Path(call_for_text("kpm_blocking_pull_version", int(provider), *names))
+    return Path(
+        call_for_text(
+            "kpm_blocking_pull_version_core", store.handle, int(provider), *names, *registry
+        )
+    )
+
+
+def pull_latest(
+    package: str,
+    *,
+    profile_name: Optional[str] = None,
+    provider: Provider = Provider.GOOGLE,
+    store: Optional[Store] = None,
+    registry_host: Optional[str] = None,
+    token: Optional[str] = None,
+) -> Path:
+    """Pulls the latest version of a package on the registry, as `pull_version` does.
+
+    Args:
+        package: the name of the package.
+        profile_name: the name of the profile, or `None` for the provider's selected profile.
+        provider: the provider of the registry.
+        store: the store to pull into; given with `registry_host` and `token`.
+        registry_host: the URL of the registry.
+        token: the bearer token for the registry.
+
+    Returns:
+        The path of the binary.
+    """
+    registry = _registry(store, registry_host, token)
+    names = (encode(profile_name, "profile_name"), encode(package, "package"))
+    if registry is None:
+        return Path(call_for_text("kpm_blocking_pull_latest", int(provider), *names))
+    return Path(
+        call_for_text(
+            "kpm_blocking_pull_latest_core", store.handle, int(provider), *names, *registry
+        )
+    )

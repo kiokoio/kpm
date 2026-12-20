@@ -1,0 +1,11 @@
+[package]
+name = "kpm"
+version = "0.1.0"
+edition = "2024"
+# the binary is released through GitHub, not crates.io
+publish = false
+
+[dependencies]
+kpm-core = { path = "../core" }
+clap = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
