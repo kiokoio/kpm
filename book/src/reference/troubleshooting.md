@@ -14,7 +14,7 @@ There is a credentials file, but of a kind kpm cannot use, such as a service acc
 
 ## `could not read the Google credentials file: the file's ... is not ...`
 
-The credentials file is for workload identity federation and names a URL kpm will not send a token to: one that is not `https`, or a token endpoint that is not on `googleapis.com`. A file written by a CI system's login step never does; check where the file came from.
+The credentials file is for workload identity federation and names a URL kpm will not send a token to: one that is not `https`, or a token endpoint that is not Google's own. A file written by a CI system's login step never does; check where the file came from.
 
 ## `the metadata server did not give a token: ...`
 

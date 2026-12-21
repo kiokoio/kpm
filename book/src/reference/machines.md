@@ -47,7 +47,7 @@ steps:
   - run: kpm bin pull-version my-tool v0.1.2
 ```
 
-kpm follows a file whose `credential_source` is a URL, which is what a CI system's login step writes. Every URL in the file has to be `https`, and the two the tokens are sent to have to be on `googleapis.com`: a file that names another host is refused, so a file from somewhere you do not trust cannot send your job's tokens elsewhere. A file that takes the token from somewhere else (a file on disk, a program, another cloud) is not supported; give kpm a token instead, as below.
+kpm follows a file whose `credential_source` is a URL, which is what a CI system's login step writes. Every URL in the file has to be `https`, and the two the tokens are sent to have to be Google's own (`sts.googleapis.com` and `iamcredentials.googleapis.com`, or a regional form of them): a file that names another host is refused, so a file from somewhere you do not trust cannot send your job's tokens elsewhere. A file that takes the token from somewhere else (a file on disk, a program, another cloud) is not supported; give kpm a token instead, as below.
 
 ## With a token you already have
 

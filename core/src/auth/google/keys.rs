@@ -41,6 +41,12 @@ pub static EXTERNAL_ACCOUNT_TYPE: &str = "external_account";
 /// The domain of Google's APIs. A credentials file may only have tokens sent to hosts on it.
 pub static GOOGLE_APIS_DOMAIN: &str = "googleapis.com";
 
+/// The Google service that exchanges a workload's token, as the first label of its host.
+static TOKEN_EXCHANGE_SERVICE: &str = "sts";
+
+/// The Google service that gives a service account's token, as the first label of its host.
+static SERVICE_ACCOUNT_SERVICE: &str = "iamcredentials";
+
 /// Environment variable that, when set and not empty, holds an access token to use as it is.
 /// It wins over every other source of credentials.
 pub static ACCESS_TOKEN_ENV: &str = "KPM_GOOGLE_ACCESS_TOKEN";
@@ -188,10 +194,18 @@ fn parse_credentials(raw_data: &str) -> Result<Credentials, Error> {
                 "`external_account` credentials whose token does not come from a URL",
             ));
         };
-        check_url("credential_source.url", source_url, false)?;
-        check_url("token_url", &credentials.token_url, true)?;
+        check_url("credential_source.url", source_url, None)?;
+        check_url(
+            "token_url",
+            &credentials.token_url,
+            Some(TOKEN_EXCHANGE_SERVICE),
+        )?;
         if let Some(url) = &credentials.service_account_impersonation_url {
-            check_url("service_account_impersonation_url", url, true)?;
+            check_url(
+                "service_account_impersonation_url",
+                url,
+                Some(SERVICE_ACCOUNT_SERVICE),
+            )?;
         }
         return Ok(Credentials::ExternalAccount(credentials));
     }
@@ -204,13 +218,14 @@ fn parse_credentials(raw_data: &str) -> Result<Credentials, Error> {
 ///
 /// The file decides where the workload's own token and the token exchanged for it are sent,
 /// so a file from somewhere untrusted could send them anywhere. Every URL has to be `https`,
-/// and the two that receive a token have to be Google's.
+/// and each of the two that receive a token has to be a host of the one Google service
+/// meant to receive it.
 ///
 /// # Arguments
 /// * `field` - the name of the field in the file, for the error
 /// * `url` - the URL the field holds
-/// * `google_only` - whether the URL has to be on [`GOOGLE_APIS_DOMAIN`]
-fn check_url(field: &str, url: &str, google_only: bool) -> Result<(), Error> {
+/// * `service` - the Google service the URL has to be a host of, or `None` for any host
+fn check_url(field: &str, url: &str, service: Option<&str>) -> Result<(), Error> {
     let refuse = |why: &str| {
         Error::new(
             ErrorKind::InvalidData,
@@ -221,16 +236,56 @@ fn check_url(field: &str, url: &str, google_only: bool) -> Result<(), Error> {
     if parsed.scheme() != "https" {
         return Err(refuse("is not an https URL"));
     }
-    if google_only {
-        let host = parsed.host_str().unwrap_or_default();
-        let on_google = host
-            .strip_suffix(GOOGLE_APIS_DOMAIN)
-            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'));
-        if !on_google {
-            return Err(refuse(&format!("is not on {GOOGLE_APIS_DOMAIN}")));
-        }
+    if let Some(service) = service
+        && !is_host_of_service(parsed.host_str().unwrap_or_default(), service)
+    {
+        return Err(refuse(&format!(
+            "is not a host of {service}.{GOOGLE_APIS_DOMAIN}"
+        )));
     }
     Ok(())
+}
+
+/// Whether a host is one a Google service answers at: the service's own name on
+/// [`GOOGLE_APIS_DOMAIN`], or one of its regional or private forms. For the service `sts`:
+///
+/// - `sts.googleapis.com`
+/// - `<region>.sts.googleapis.com` and `<region>-sts.googleapis.com`
+/// - `sts.<region>.rep.googleapis.com`
+/// - `sts-<name>.p.googleapis.com`
+///
+/// Being on the domain is not enough, and neither is the service's name somewhere in the
+/// host: other services on the domain serve content that anyone can put there, under a name
+/// of their choosing (`sts.storage.googleapis.com` is a storage bucket).
+///
+/// # Arguments
+/// * `host` - the host of the URL
+/// * `service` - the name of the service, as its first label
+fn is_host_of_service(host: &str, service: &str) -> bool {
+    let Some(labels) = host
+        .strip_suffix(GOOGLE_APIS_DOMAIN)
+        .and_then(|rest| rest.strip_suffix('.'))
+    else {
+        return false;
+    };
+    let labels: Vec<&str> = labels.split('.').collect();
+    let named = |label: &str| !label.is_empty();
+    match labels.as_slice() {
+        [only] => {
+            *only == service
+                || only
+                    .strip_suffix(service)
+                    .and_then(|region| region.strip_suffix('-'))
+                    .is_some_and(named)
+        }
+        [first, "p"] => first
+            .strip_prefix(service)
+            .and_then(|name| name.strip_prefix('-'))
+            .is_some_and(named),
+        [region, last] => *last == service && named(region),
+        [first, region, "rep"] => *first == service && named(region),
+        _ => false,
+    }
 }
 
 /// The error of a credentials file that is sound but of a kind kpm cannot use.
@@ -451,7 +506,7 @@ mod tests {
             ),
             (
                 external_account_with(source, "https://attacker.example/token", account),
-                "`token_url` is not on googleapis.com",
+                "`token_url` is not a host of sts.googleapis.com",
             ),
             (
                 external_account_with(
@@ -459,15 +514,35 @@ mod tests {
                     "https://sts.googleapis.com.attacker.example/",
                     account,
                 ),
-                "`token_url` is not on googleapis.com",
+                "`token_url` is not a host of sts.googleapis.com",
             ),
             (
                 external_account_with(source, "https://notgoogleapis.com/token", account),
-                "`token_url` is not on googleapis.com",
+                "`token_url` is not a host of sts.googleapis.com",
+            ),
+            (
+                external_account_with(
+                    source,
+                    "https://my-bucket.storage.googleapis.com/token",
+                    account,
+                ),
+                "`token_url` is not a host of sts.googleapis.com",
+            ),
+            (
+                external_account_with(source, "https://googleapis.com/token", account),
+                "`token_url` is not a host of sts.googleapis.com",
+            ),
+            (
+                external_account_with(source, "https://iamcredentials.googleapis.com/x", account),
+                "`token_url` is not a host of sts.googleapis.com",
+            ),
+            (
+                external_account_with(source, sts, "https://sts.googleapis.com/v1/token"),
+                "`service_account_impersonation_url` is not a host of iamcredentials.googleapis.com",
             ),
             (
                 external_account_with(source, sts, "https://attacker.example/generate"),
-                "`service_account_impersonation_url` is not on googleapis.com",
+                "`service_account_impersonation_url` is not a host of iamcredentials.googleapis.com",
             ),
         ] {
             let error = parse_credentials(&raw).unwrap_err();
@@ -475,6 +550,39 @@ mod tests {
                 error.to_string().contains(expected),
                 "expected `{expected}` in `{error}`"
             );
+        }
+    }
+
+    #[test]
+    fn test_is_host_of_service() {
+        for host in [
+            "sts.googleapis.com",
+            "europe-west2.sts.googleapis.com",
+            "europe-west2-sts.googleapis.com",
+            "sts.europe-west2.rep.googleapis.com",
+            "sts-europe-west2.p.googleapis.com",
+        ] {
+            assert!(is_host_of_service(host, "sts"), "{host} should pass");
+        }
+        for host in [
+            "",
+            "googleapis.com",
+            "storage.googleapis.com",
+            // a storage bucket named after the service
+            "sts.storage.googleapis.com",
+            "sts.p.googleapis.com",
+            "sts.a.b.googleapis.com",
+            "a.b.sts.googleapis.com",
+            "stsx.googleapis.com",
+            "xsts.googleapis.com",
+            "-sts.googleapis.com",
+            "sts-.p.googleapis.com",
+            ".sts.googleapis.com",
+            "sts.googleapis.com.attacker.example",
+            "sts.attacker.example",
+            "stsgoogleapis.com",
+        ] {
+            assert!(!is_host_of_service(host, "sts"), "{host} should not pass");
         }
     }
 }
