@@ -33,7 +33,7 @@ $ gcloud artifacts packages list --repository my-repository --location europe-we
 PACKAGE  CREATE_TIME          UPDATE_TIME          ANNOTATIONS
 my-tool  2026-11-17T20:13:34  2026-11-17T20:14:05
 $ kpm bin list-remote
-Error: no Google credentials found, run `gcloud auth application-default login`
+Error: no Google credentials found, run `gcloud auth application-default login` or set KPM_GOOGLE_ACCESS_TOKEN
 ```
 
 The fix is the command in the error message.
@@ -41,6 +41,10 @@ The fix is the command in the error message.
 ## Using a credentials file somewhere else
 
 If the environment variable `GOOGLE_APPLICATION_CREDENTIALS` holds the path of a credentials file, kpm reads that file in place of the default one.
+
+## On a machine with no one to sign in
+
+A CI job or a server cannot open a browser. kpm signs in there without `gcloud`: see [Signing In Without a Person](../reference/machines.md).
 
 ## Check it worked
 

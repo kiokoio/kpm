@@ -1,5 +1,15 @@
-//! Exchanges the credentials file's refresh token for a Google OAuth access token.
-use super::keys::CredentialsResult;
+//! Gets a Google OAuth access token from whichever source of credentials the machine has.
+//!
+//! The sources, in the order they are tried:
+//!
+//! 1. a token given in the environment variable `KPM_GOOGLE_ACCESS_TOKEN`, used as it is
+//! 2. the credentials file of a signed-in user, whose refresh token is exchanged
+//! 3. the credentials file of a workload identity federation, which is followed to a token
+//! 4. the metadata server, when there is no credentials file and the machine is on Google Cloud
+use super::external_account::exchange_external_account;
+use super::keys::read_given_token;
+use super::keys::{ACCESS_TOKEN_ENV, AuthorizedUserCredentials, Credentials, CredentialsResult};
+use super::metadata::{METADATA_TOKEN_URL, fetch_metadata_token};
 use reqwest::Client;
 use serde::Deserialize;
 use std::error::Error;
@@ -8,24 +18,31 @@ use std::{fmt, io};
 /// Google's OAuth token endpoint.
 pub static TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 
-/// What the token endpoint answers with.
+/// An access token and how long it lasts.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct AccessToken {
     /// the bearer token to send as `Authorization: Bearer <token>`
     pub access_token: String,
-    /// how long the token is valid for, in seconds from when it was issued
-    pub expires_in: u64,
+    /// how long the token is valid for, in seconds from when it was issued; `None` when
+    /// whoever issued it did not say, as for a token given in the environment
+    #[serde(default)]
+    pub expires_in: Option<u64>,
 }
 
 /// Why an access token could not be fetched.
 #[derive(Debug)]
 pub enum TokenError {
-    /// the credentials file exists but could not be read or parsed
+    /// the credentials file exists but could not be read or parsed, or is of a kind that
+    /// is not supported
     ReadCredentials(io::Error),
-    /// there is no credentials file to read
+    /// no source of credentials has anything to give
     NoCredentials,
-    /// the request to the token endpoint failed or was refused
+    /// a request for a token failed or was refused
     Request(reqwest::Error),
+    /// a workload's own token could not be read from the answer of its credential source
+    SubjectToken(String),
+    /// the metadata server is there but did not give a token
+    Metadata(String),
 }
 
 impl fmt::Display for TokenError {
@@ -36,11 +53,18 @@ impl fmt::Display for TokenError {
             }
             TokenError::NoCredentials => write!(
                 f,
-                "no Google credentials found, run `gcloud auth application-default login`"
+                "no Google credentials found, run `gcloud auth application-default login` or set {ACCESS_TOKEN_ENV}"
             ),
             TokenError::Request(error) => {
                 write!(f, "the Google token request failed: {error}")
             }
+            TokenError::SubjectToken(message) => {
+                write!(f, "could not get the workload's own token: {message}")
+            }
+            TokenError::Metadata(message) => write!(
+                f,
+                "the metadata server did not give a token: {message}; try again in a moment"
+            ),
         }
     }
 }
@@ -51,6 +75,8 @@ impl Error for TokenError {
             TokenError::ReadCredentials(error) => Some(error),
             TokenError::NoCredentials => None,
             TokenError::Request(error) => Some(error),
+            TokenError::SubjectToken(_) => None,
+            TokenError::Metadata(_) => None,
         }
     }
 }
@@ -67,26 +93,73 @@ impl From<reqwest::Error> for TokenError {
     }
 }
 
-/// Exchanges a signed-in user's credentials for an access token.
+/// Gets an access token from the first source of credentials that has one.
 ///
 /// # Arguments
-/// * `fn_ptr` - a pointer to a function for reading the credentials
+/// * `fn_ptr` - a pointer to a function for reading the credentials file
 ///
 /// # Returns
 /// The access token and its lifetime, or why it could not be fetched.
 pub async fn fetch_access_token(
     fn_ptr: fn() -> CredentialsResult,
 ) -> Result<AccessToken, TokenError> {
-    fetch_access_token_from(fn_ptr, &Client::new(), TOKEN_URL).await
+    fetch_access_token_from(
+        read_given_token(),
+        fn_ptr,
+        &Client::new(),
+        TOKEN_URL,
+        METADATA_TOKEN_URL,
+    )
+    .await
 }
 
-/// `fetch_access_token` against a given endpoint, so a test can stand in for Google.
+/// `fetch_access_token` with the given token and the endpoints passed in, so a test can stand
+/// in for the environment and for Google.
+///
+/// # Arguments
+/// * `given_token` - the token given in the environment, if any
+/// * `fn_ptr` - a pointer to a function for reading the credentials file
+/// * `client` - the client the requests are made with
+/// * `token_url` - the endpoint a signed-in user's refresh token is exchanged at
+/// * `metadata_url` - the URL the metadata server gives a token at
 async fn fetch_access_token_from(
+    given_token: Option<String>,
     fn_ptr: fn() -> CredentialsResult,
+    client: &Client,
+    token_url: &str,
+    metadata_url: &str,
+) -> Result<AccessToken, TokenError> {
+    if let Some(access_token) = given_token {
+        return Ok(AccessToken {
+            access_token,
+            expires_in: None,
+        });
+    }
+    match fn_ptr()? {
+        Some(Credentials::AuthorizedUser(credentials)) => {
+            refresh_user_token(&credentials, client, token_url).await
+        }
+        Some(Credentials::ExternalAccount(credentials)) => {
+            exchange_external_account(&credentials, client).await
+        }
+        // a machine with a credentials file never gets here, so the file always wins
+        None => fetch_metadata_token(metadata_url)
+            .await?
+            .ok_or(TokenError::NoCredentials),
+    }
+}
+
+/// Exchanges a signed-in user's refresh token for an access token.
+///
+/// # Arguments
+/// * `credentials` - the signed-in user's credentials
+/// * `client` - the client the request is made with
+/// * `url` - the token endpoint
+async fn refresh_user_token(
+    credentials: &AuthorizedUserCredentials,
     client: &Client,
     url: &str,
 ) -> Result<AccessToken, TokenError> {
-    let credentials = fn_ptr()?.ok_or(TokenError::NoCredentials)?;
     let token = client
         .post(url)
         .form(&[
@@ -107,61 +180,25 @@ async fn fetch_access_token_from(
 
 #[cfg(test)]
 mod tests {
-    use super::super::keys::AuthorizedUserCredentials;
+    use super::super::keys::{CredentialSource, ExternalAccountCredentials};
+    use super::super::test_server::serve_once;
     use super::*;
-    use std::io::{Read, Write};
-    use std::net::TcpListener;
-    use std::thread::{self, JoinHandle};
+    use std::collections::HashMap;
     use tokio::runtime::Builder;
 
-    fn credentials() -> CredentialsResult {
-        Ok(Some(AuthorizedUserCredentials {
-            credential_type: "authorized_user".to_string(),
-            client_id: "id".to_string(),
-            client_secret: "secret".to_string(),
-            refresh_token: "refresh".to_string(),
-            quota_project_id: None,
-        }))
-    }
+    /// A URL nothing listens on, for a source that must not be asked or must find nothing.
+    static NOWHERE: &str = "http://127.0.0.1:1/token";
 
-    /// Serves one request with the given status line and JSON body, and hands back the URL to
-    /// call and a handle yielding the request as it arrived.
-    fn serve_once(status: &'static str, body: &'static str) -> (String, JoinHandle<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/token", listener.local_addr().unwrap());
-        let handle = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut received = Vec::new();
-            let mut chunk = [0u8; 1024];
-            loop {
-                let read = stream.read(&mut chunk).unwrap();
-                received.extend_from_slice(&chunk[..read]);
-                let text = String::from_utf8_lossy(&received);
-                if let Some(head_end) = text.find("\r\n\r\n") {
-                    let length = text
-                        .lines()
-                        .find_map(|line| {
-                            line.to_ascii_lowercase()
-                                .strip_prefix("content-length:")
-                                .map(|v| v.trim().parse::<usize>().unwrap())
-                        })
-                        .unwrap_or(0);
-                    if received.len() >= head_end + 4 + length {
-                        break;
-                    }
-                }
-                if read == 0 {
-                    break;
-                }
-            }
-            let response = format!(
-                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            stream.write_all(response.as_bytes()).unwrap();
-            String::from_utf8(received).unwrap()
-        });
-        (url, handle)
+    fn credentials() -> CredentialsResult {
+        Ok(Some(Credentials::AuthorizedUser(
+            AuthorizedUserCredentials {
+                credential_type: "authorized_user".to_string(),
+                client_id: "id".to_string(),
+                client_secret: "secret".to_string(),
+                refresh_token: "refresh".to_string(),
+                quota_project_id: None,
+            },
+        )))
     }
 
     fn no_credentials() -> CredentialsResult {
@@ -172,9 +209,41 @@ mod tests {
         Err(io::Error::new(io::ErrorKind::InvalidData, "bad json"))
     }
 
-    fn fetch_with(fn_ptr: fn() -> CredentialsResult, url: &str) -> Result<AccessToken, TokenError> {
+    /// The credentials of a workload whose source is a URL nothing listens on.
+    fn unreachable_external_account() -> CredentialsResult {
+        Ok(Some(Credentials::ExternalAccount(
+            ExternalAccountCredentials {
+                audience: "audience".to_string(),
+                subject_token_type: "urn:ietf:params:oauth:token-type:jwt".to_string(),
+                token_url: NOWHERE.to_string(),
+                service_account_impersonation_url: None,
+                credential_source: CredentialSource {
+                    url: Some(NOWHERE.to_string()),
+                    headers: HashMap::new(),
+                    format: None,
+                },
+            },
+        )))
+    }
+
+    fn fetch_from(
+        given_token: Option<&str>,
+        fn_ptr: fn() -> CredentialsResult,
+        url: &str,
+        metadata_url: &str,
+    ) -> Result<AccessToken, TokenError> {
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
-        runtime.block_on(fetch_access_token_from(fn_ptr, &Client::new(), url))
+        runtime.block_on(fetch_access_token_from(
+            given_token.map(str::to_string),
+            fn_ptr,
+            &Client::new(),
+            url,
+            metadata_url,
+        ))
+    }
+
+    fn fetch_with(fn_ptr: fn() -> CredentialsResult, url: &str) -> Result<AccessToken, TokenError> {
+        fetch_from(None, fn_ptr, url, NOWHERE)
     }
 
     fn fetch(url: &str) -> Result<AccessToken, TokenError> {
@@ -194,7 +263,7 @@ mod tests {
             token,
             AccessToken {
                 access_token: "abc".to_string(),
-                expires_in: 3599
+                expires_in: Some(3599)
             }
         );
         let request = server.join().unwrap();
@@ -226,7 +295,7 @@ mod tests {
 
     #[test]
     fn test_fetch_access_token_without_credentials() {
-        let error = fetch_with(no_credentials, "http://127.0.0.1:1/token").unwrap_err();
+        let error = fetch_with(no_credentials, NOWHERE).unwrap_err();
 
         assert!(matches!(error, TokenError::NoCredentials));
         assert!(
@@ -238,8 +307,64 @@ mod tests {
 
     #[test]
     fn test_fetch_access_token_with_unreadable_credentials() {
-        let error = fetch_with(unreadable_credentials, "http://127.0.0.1:1/token").unwrap_err();
+        let error = fetch_with(unreadable_credentials, NOWHERE).unwrap_err();
 
         assert!(matches!(error, TokenError::ReadCredentials(_)));
+    }
+
+    #[test]
+    fn test_no_credentials_names_the_variable() {
+        let error = fetch_with(no_credentials, NOWHERE).unwrap_err();
+
+        assert!(error.to_string().contains("KPM_GOOGLE_ACCESS_TOKEN"));
+    }
+
+    #[test]
+    fn test_a_given_token_is_used_as_it_is() {
+        // the credentials are unreadable and nothing listens, so any other source would fail
+        let token = fetch_from(Some("given"), unreadable_credentials, NOWHERE, NOWHERE).unwrap();
+
+        assert_eq!(
+            token,
+            AccessToken {
+                access_token: "given".to_string(),
+                expires_in: None
+            }
+        );
+    }
+
+    #[test]
+    fn test_an_external_account_is_exchanged_not_refreshed() {
+        let error = fetch_with(unreachable_external_account, NOWHERE).unwrap_err();
+
+        // the request to the workload's credential source is the one that fails
+        assert!(matches!(error, TokenError::Request(_)));
+    }
+
+    #[test]
+    fn test_the_metadata_server_is_asked_without_a_credentials_file() {
+        let (metadata_url, server) = serve_once(
+            "200 OK",
+            r#"{"access_token":"from-metadata","expires_in":3599,"token_type":"Bearer"}"#,
+        );
+
+        let token = fetch_from(None, no_credentials, NOWHERE, &metadata_url).unwrap();
+
+        assert_eq!(token.access_token, "from-metadata");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn test_the_metadata_server_is_not_asked_with_a_credentials_file() {
+        let (url, server) = serve_once(
+            "200 OK",
+            r#"{"access_token":"from-refresh","expires_in":3599,"token_type":"Bearer"}"#,
+        );
+
+        // nothing listens at the metadata URL, so asking it could only lose the token
+        let token = fetch_from(None, credentials, &url, NOWHERE).unwrap();
+
+        assert_eq!(token.access_token, "from-refresh");
+        server.join().unwrap();
     }
 }

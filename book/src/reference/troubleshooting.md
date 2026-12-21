@@ -2,9 +2,27 @@
 
 kpm prints one line starting with `Error:` and exits with code 1. These are the ones you are most likely to meet.
 
-## `no Google credentials found, run gcloud auth application-default login`
+## `no Google credentials found, run gcloud auth application-default login or set KPM_GOOGLE_ACCESS_TOKEN`
 
 You are not signed in for programs, even if `gcloud` itself works. Run the command in the message. [Sign In to Google](../getting-started/sign-in.md) explains why there are two logins.
+
+On a CI job or a server, where no one can sign in, see [Signing In Without a Person](machines.md).
+
+## `could not read the Google credentials file: ... are not supported`
+
+There is a credentials file, but of a kind kpm cannot use, such as a service account key. [Signing In Without a Person](machines.md) lists what works; the quickest fix is a token in `KPM_GOOGLE_ACCESS_TOKEN`.
+
+## `could not read the Google credentials file: the file's ... is not ...`
+
+The credentials file is for workload identity federation and names a URL kpm will not send a token to: one that is not `https`, or a token endpoint that is not Google's own. A file written by a CI system's login step never does; check where the file came from.
+
+## `the metadata server did not give a token: ...`
+
+The machine is on Google Cloud, but its metadata server answered that it was busy each time kpm asked. Run the command again in a moment.
+
+## `could not get the workload's own token: ...`
+
+The credentials file is for workload identity federation, and the place it names for the workload's token did not give one. In a CI job this usually means the job may not ask for an identity token (on GitHub Actions, it needs the permission `id-token: write`), or the login step ran in an earlier job.
 
 ## `no google profile is selected`
 

@@ -140,6 +140,14 @@ or the file `GOOGLE_APPLICATION_CREDENTIALS` names). Without one, the registry c
 with a message saying to run the command above. Signing in with `gcloud auth login` alone is
 not enough: that is a separate login.
 
+Where no one can sign in, it uses the first of these that applies, with nothing to set up
+beyond what the machine already has:
+
+- an access token in the environment variable `KPM_GOOGLE_ACCESS_TOKEN`, used as it is
+- a credentials file of type `external_account` (workload identity federation, as a CI
+  job's login step writes), which it follows to a token
+- the metadata server of a machine on Google Cloud, when there is no credentials file
+
 ## The local store
 
 | Platform | Default location |
