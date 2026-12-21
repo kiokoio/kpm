@@ -1,6 +1,6 @@
 [package]
 name = "kpm-core"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 description = "Pulls versioned binaries from a registry into a local store and runs them. The library behind the kpm command."
 license = "MIT"
@@ -8,6 +8,23 @@ repository = "https://github.com/kiokoio/kpm"
 readme = "README.md"
 keywords = ["package-manager", "binaries", "artifact-registry"]
 categories = ["development-tools"]
+
+[features]
+# The TLS backend `reqwest` is built with. Exactly one of the two must be on.
+#
+# `default-tls` is rustls with its aws-lc-rs backend built in: nothing to set up, which is
+# what the kpm binary and the C library use.
+#
+# `rustls-no-provider` is rustls with no crypto backend of its own, for a consumer that
+# already builds one (`ring`, say) and does not want aws-lc-rs beside it:
+#
+#   kpm-core = { version = "...", default-features = false, features = ["rustls-no-provider"] }
+#
+# That consumer must install its backend as the process default before the first request
+# (`rustls::crypto::ring::default_provider().install_default()`), or building the client panics.
+default = ["default-tls"]
+default-tls = ["reqwest/default-tls"]
+rustls-no-provider = ["reqwest/rustls-no-provider"]
 
 [dependencies]
 serde = { workspace = true }

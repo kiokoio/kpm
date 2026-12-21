@@ -5,6 +5,7 @@
 use super::pull::{DownloadFut, PullError};
 use sha2::{Digest, Sha256};
 use std::fs::File;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 
 /// The extension of a checksum file, added to the name of the file it is the checksum of.
@@ -98,7 +99,17 @@ pub fn parse_checksum(contents: &str) -> Option<String> {
 pub fn file_checksum(path: &Path) -> Result<String, std::io::Error> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
-    std::io::copy(&mut file, &mut hasher)?;
+    // fed by hand, since from sha2 0.11 a hasher is no longer a `std::io::Write` to `copy` into
+    let mut piece = [0u8; 64 * 1024];
+    loop {
+        let read = match file.read(&mut piece) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        hasher.update(&piece[..read]);
+    }
     Ok(to_hex(&hasher.finalize()))
 }
 
