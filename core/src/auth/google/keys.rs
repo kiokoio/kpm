@@ -6,6 +6,7 @@
 //! environment variable plus a fixed path under it, so the full path is
 //! `$CREDENTIALS_BASE_ENV/CREDENTIALS_RELATIVE_PATH`.
 
+use reqwest::Url;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind};
@@ -36,6 +37,9 @@ pub static AUTHORIZED_USER_TYPE: &str = "authorized_user";
 
 /// The `type` a credentials file for workload identity federation carries.
 pub static EXTERNAL_ACCOUNT_TYPE: &str = "external_account";
+
+/// The domain of Google's APIs. A credentials file may only have tokens sent to hosts on it.
+pub static GOOGLE_APIS_DOMAIN: &str = "googleapis.com";
 
 /// Environment variable that, when set and not empty, holds an access token to use as it is.
 /// It wins over every other source of credentials.
@@ -179,16 +183,54 @@ fn parse_credentials(raw_data: &str) -> Result<Credentials, Error> {
     }
     if credential_type == EXTERNAL_ACCOUNT_TYPE {
         let credentials: ExternalAccountCredentials = serde_json::from_value(value)?;
-        if credentials.credential_source.url.is_none() {
+        let Some(source_url) = &credentials.credential_source.url else {
             return Err(unsupported(
                 "`external_account` credentials whose token does not come from a URL",
             ));
+        };
+        check_url("credential_source.url", source_url, false)?;
+        check_url("token_url", &credentials.token_url, true)?;
+        if let Some(url) = &credentials.service_account_impersonation_url {
+            check_url("service_account_impersonation_url", url, true)?;
         }
         return Ok(Credentials::ExternalAccount(credentials));
     }
     Err(unsupported(&format!(
         "credentials of type `{credential_type}`"
     )))
+}
+
+/// Checks a URL a credentials file tells kpm to send a token to.
+///
+/// The file decides where the workload's own token and the token exchanged for it are sent,
+/// so a file from somewhere untrusted could send them anywhere. Every URL has to be `https`,
+/// and the two that receive a token have to be Google's.
+///
+/// # Arguments
+/// * `field` - the name of the field in the file, for the error
+/// * `url` - the URL the field holds
+/// * `google_only` - whether the URL has to be on [`GOOGLE_APIS_DOMAIN`]
+fn check_url(field: &str, url: &str, google_only: bool) -> Result<(), Error> {
+    let refuse = |why: &str| {
+        Error::new(
+            ErrorKind::InvalidData,
+            format!("the file's `{field}` {why}"),
+        )
+    };
+    let parsed = Url::parse(url).map_err(|_| refuse("is not a URL"))?;
+    if parsed.scheme() != "https" {
+        return Err(refuse("is not an https URL"));
+    }
+    if google_only {
+        let host = parsed.host_str().unwrap_or_default();
+        let on_google = host
+            .strip_suffix(GOOGLE_APIS_DOMAIN)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'));
+        if !on_google {
+            return Err(refuse(&format!("is not on {GOOGLE_APIS_DOMAIN}")));
+        }
+    }
+    Ok(())
 }
 
 /// The error of a credentials file that is sound but of a kind kpm cannot use.
@@ -363,5 +405,76 @@ mod tests {
         let error = parse_credentials(r#"{"client_id": "id"}"#).unwrap_err();
 
         assert!(error.to_string().contains("does not say its `type`"));
+    }
+
+    /// An external account file with the given URLs, everything else sound.
+    fn external_account_with(source_url: &str, token_url: &str, account_url: &str) -> String {
+        format!(
+            r#"{{
+                "type": "external_account",
+                "audience": "audience",
+                "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+                "token_url": "{token_url}",
+                "service_account_impersonation_url": "{account_url}",
+                "credential_source": {{"url": "{source_url}"}}
+            }}"#
+        )
+    }
+
+    #[test]
+    fn test_parse_credentials_refuses_urls_that_are_not_googles() {
+        let source = "https://ci.example/token";
+        let sts = "https://sts.googleapis.com/v1/token";
+        let account = "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/a:generateAccessToken";
+
+        // sound as it is, and with a regional host
+        parse_credentials(&external_account_with(source, sts, account)).expect("should parse");
+        parse_credentials(&external_account_with(
+            source,
+            "https://sts.europe-west2.rep.googleapis.com/v1/token",
+            account,
+        ))
+        .expect("should parse");
+
+        for (raw, expected) in [
+            (
+                external_account_with("http://ci.example/token", sts, account),
+                "`credential_source.url` is not an https URL",
+            ),
+            (
+                external_account_with("not a url", sts, account),
+                "`credential_source.url` is not a URL",
+            ),
+            (
+                external_account_with(source, "http://sts.googleapis.com/v1/token", account),
+                "`token_url` is not an https URL",
+            ),
+            (
+                external_account_with(source, "https://attacker.example/token", account),
+                "`token_url` is not on googleapis.com",
+            ),
+            (
+                external_account_with(
+                    source,
+                    "https://sts.googleapis.com.attacker.example/",
+                    account,
+                ),
+                "`token_url` is not on googleapis.com",
+            ),
+            (
+                external_account_with(source, "https://notgoogleapis.com/token", account),
+                "`token_url` is not on googleapis.com",
+            ),
+            (
+                external_account_with(source, sts, "https://attacker.example/generate"),
+                "`service_account_impersonation_url` is not on googleapis.com",
+            ),
+        ] {
+            let error = parse_credentials(&raw).unwrap_err();
+            assert!(
+                error.to_string().contains(expected),
+                "expected `{expected}` in `{error}`"
+            );
+        }
     }
 }

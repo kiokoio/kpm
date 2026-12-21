@@ -25,7 +25,7 @@ A virtual machine or a container on Google Cloud runs as a service account, and 
 $ kpm bin pull-version my-tool v0.1.2
 ```
 
-This is only tried when there is no credentials file, so a file always wins.
+This is only tried when there is no credentials file, so a file always wins. The metadata server is always reached directly, never through a proxy set in the environment. When it answers that it is busy, kpm asks again a couple of times before giving up.
 
 ## In a CI job, with workload identity federation
 
@@ -47,7 +47,7 @@ steps:
   - run: kpm bin pull-version my-tool v0.1.2
 ```
 
-kpm follows a file whose `credential_source` is a URL, which is what a CI system's login step writes. A file that takes the token from somewhere else (a file on disk, a program, another cloud) is not supported; give kpm a token instead, as below.
+kpm follows a file whose `credential_source` is a URL, which is what a CI system's login step writes. Every URL in the file has to be `https`, and the two the tokens are sent to have to be on `googleapis.com`: a file that names another host is refused, so a file from somewhere you do not trust cannot send your job's tokens elsewhere. A file that takes the token from somewhere else (a file on disk, a program, another cloud) is not supported; give kpm a token instead, as below.
 
 ## With a token you already have
 

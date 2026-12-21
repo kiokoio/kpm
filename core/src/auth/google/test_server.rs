@@ -8,7 +8,29 @@ use std::thread::{self, JoinHandle};
 pub fn serve_once(status: &'static str, body: &'static str) -> (String, JoinHandle<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/token", listener.local_addr().unwrap());
+    let handle = thread::spawn(move || answer(&listener, status, body));
+    (url, handle)
+}
+
+/// Serves one request per answer given, in order, each with its status line and JSON body,
+/// and hands back the URL to call and a handle yielding the requests as they arrived.
+pub fn serve_sequence(
+    answers: Vec<(&'static str, &'static str)>,
+) -> (String, JoinHandle<Vec<String>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/token", listener.local_addr().unwrap());
     let handle = thread::spawn(move || {
+        answers
+            .into_iter()
+            .map(|(status, body)| answer(&listener, status, body))
+            .collect()
+    });
+    (url, handle)
+}
+
+/// Accepts one connection, answers its request, and gives the request as it arrived.
+fn answer(listener: &TcpListener, status: &str, body: &str) -> String {
+    {
         let (mut stream, _) = listener.accept().unwrap();
         let mut received = Vec::new();
         let mut chunk = [0u8; 1024];
@@ -39,6 +61,5 @@ pub fn serve_once(status: &'static str, body: &'static str) -> (String, JoinHand
         );
         stream.write_all(response.as_bytes()).unwrap();
         String::from_utf8(received).unwrap()
-    });
-    (url, handle)
+    }
 }

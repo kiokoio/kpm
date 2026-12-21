@@ -41,6 +41,8 @@ pub enum TokenError {
     Request(reqwest::Error),
     /// a workload's own token could not be read from the answer of its credential source
     SubjectToken(String),
+    /// the metadata server is there but did not give a token
+    Metadata(String),
 }
 
 impl fmt::Display for TokenError {
@@ -59,6 +61,10 @@ impl fmt::Display for TokenError {
             TokenError::SubjectToken(message) => {
                 write!(f, "could not get the workload's own token: {message}")
             }
+            TokenError::Metadata(message) => write!(
+                f,
+                "the metadata server did not give a token: {message}; try again in a moment"
+            ),
         }
     }
 }
@@ -70,6 +76,7 @@ impl Error for TokenError {
             TokenError::NoCredentials => None,
             TokenError::Request(error) => Some(error),
             TokenError::SubjectToken(_) => None,
+            TokenError::Metadata(_) => None,
         }
     }
 }
@@ -137,7 +144,7 @@ async fn fetch_access_token_from(
         }
         // a machine with a credentials file never gets here, so the file always wins
         None => fetch_metadata_token(metadata_url)
-            .await
+            .await?
             .ok_or(TokenError::NoCredentials),
     }
 }
