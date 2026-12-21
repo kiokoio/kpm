@@ -1,6 +1,6 @@
 [package]
 name = "kpm"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 # the binary is released through GitHub, not crates.io
 publish = false
