@@ -39,6 +39,10 @@ Sign in to Google once. `kpm` reads these credentials and never calls `gcloud` i
 gcloud auth application-default login
 ```
 
+On a CI job or a machine on Google Cloud there is no one to sign in: `kpm` uses workload
+identity federation, the metadata server, or a token in `KPM_GOOGLE_ACCESS_TOKEN` instead.
+See [Signing In Without a Person](book/src/reference/machines.md).
+
 Create a profile that points at a repository, and select it:
 
 ```bash

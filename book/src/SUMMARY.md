@@ -26,4 +26,5 @@
 
 - [What a Repository Has to Hold](reference/repository.md)
 - [The Local Store](reference/local-store.md)
+- [Signing In Without a Person](reference/machines.md)
 - [When Something Goes Wrong](reference/troubleshooting.md)

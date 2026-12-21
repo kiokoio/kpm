@@ -20,4 +20,4 @@ pub fn base_url_at(host: &str, project: &str, location: &str, repository: &str) 
     format!("{host}/projects/{project}/locations/{location}/repositories/{repository}")
 }
 
-// base_url("development-513611", "europe-west2", "kioko-kpm-test")
+// base_url("my-project", "europe-west2", "my-repository")

@@ -1,4 +1,8 @@
+mod external_account;
 mod keys;
+mod metadata;
+#[cfg(test)]
+mod test_server;
 mod token_extraction;
 pub use keys::read_credentials;
 pub use token_extraction::{AccessToken, TokenError, fetch_access_token};
