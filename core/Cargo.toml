@@ -1,6 +1,6 @@
 [package]
 name = "kpm-core"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Pulls versioned binaries from a registry into a local store and runs them. The library behind the kpm command."
 license = "MIT"
