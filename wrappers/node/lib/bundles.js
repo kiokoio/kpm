@@ -154,6 +154,31 @@ function pullLatestBundle(packageName, options = {}) {
   ]);
 }
 
+/**
+ * Pushes a directory as a version of a bundle, and waits until the registry has it. A version
+ * already on the registry is never replaced.
+ *
+ * With a manifest.json at the top of the directory, only the files it lists are pushed. Without
+ * one, every file is, except those that are hidden or in a hidden directory, and the bundle is
+ * given a manifest listing them. The directory is not changed.
+ *
+ * @param {string} packageName the name of the bundle
+ * @param {string} version the version to push
+ * @param {string} directory the path of the directory
+ * @param {object} [options] as for listRemotePackages
+ * @throws {AlreadyExistsError} the version is already on the registry
+ * @throws {NotFoundError} there is no profile to use, or no directory at the path
+ * @throws {UnsupportedError} the directory cannot be made into a bundle
+ */
+function pushBundleVersion(packageName, version, directory, options = {}) {
+  callRegistry(call, 'kpm_blocking_push_bundle_version', options, [
+    text(options.profileName, 'profileName'),
+    requiredText(packageName, 'packageName'),
+    requiredText(version, 'version'),
+    requiredText(directory, 'directory'),
+  ]);
+}
+
 module.exports = {
   createBundle,
   deleteBundle,
@@ -161,6 +186,7 @@ module.exports = {
   listLocalBundles,
   pullBundleVersion,
   pullLatestBundle,
+  pushBundleVersion,
   runBundleInheritedStdio,
   yieldBundlePath,
 };

@@ -75,6 +75,51 @@ const server = http.createServer((request, response) => {
 server.listen(0, '127.0.0.1', () => console.log(server.address().port));
 `;
 
+// a stand-in registry that keeps what is pushed to it, so it can be pulled again. It prints the
+// name of each file it takes.
+const UPLOAD_SERVER = `
+const http = require('node:http');
+const files = new Map();
+const sessions = [];
+const server = http.createServer(async (request, response) => {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const body = Buffer.concat(chunks);
+  if (request.method === 'POST') {
+    // says which file is coming, and is told where to send it
+    const { packageId, versionId, filename } = JSON.parse(body);
+    sessions.push([packageId, versionId, filename].join(':'));
+    const location = 'http://' + request.headers.host + '/session/' + (sessions.length - 1);
+    response.writeHead(200, { location }).end();
+  } else if (request.method === 'PUT') {
+    const name = sessions[Number(request.url.split('/').pop())];
+    const operation = { name: 'operations/1', done: true };
+    if (files.has(name)) operation.error = { code: 6, message: 'the file already exists' };
+    else {
+      files.set(name, body);
+      console.log(JSON.stringify(name));
+    }
+    response.end(JSON.stringify({ operation }));
+  } else {
+    const name = request.url.split('/files/')[1].split(':download')[0];
+    if (files.has(name)) response.end(files.get(name));
+    else response.writeHead(404).end();
+  }
+});
+server.listen(0, '127.0.0.1', () => console.log(server.address().port));
+`;
+
+/**
+ * Starts a stand-in registry that keeps what is pushed to it.
+ *
+ * @param {import('node:test').TestContext} t the test
+ * @returns {Promise<{ host: string, requests: () => Promise<string[]> }>} as for serve, but with
+ *   the names of the files it took, `<package>:<version>:<file name>`, in place of requests
+ */
+function serveUploads(t) {
+  return start(t, UPLOAD_SERVER, []);
+}
+
 /**
  * Starts a stand-in registry that answers one request per body given, in order.
  *
@@ -84,7 +129,13 @@ server.listen(0, '127.0.0.1', () => console.log(server.address().port));
  *   stand-in, and a way to stop it and read the requests it was sent
  */
 function serve(t, bodies) {
-  const child = spawn(process.execPath, ['-e', SERVER, JSON.stringify(bodies)], {
+  return start(t, SERVER, [JSON.stringify(bodies)]);
+}
+
+/** Starts a server in a process of its own, which prints its port and then a line of JSON for
+ * each thing it wants known. */
+function start(t, script, args) {
+  const child = spawn(process.execPath, ['-e', script, ...args], {
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   t.after(() => child.kill());
@@ -110,4 +161,4 @@ function serve(t, bodies) {
   });
 }
 
-module.exports = { EXE_SUFFIX, addBinary, addBundle, addProfile, kpm, serve, tempStore };
+module.exports = { EXE_SUFFIX, addBinary, addBundle, addProfile, kpm, serve, serveUploads, tempStore };

@@ -60,9 +60,11 @@ extern "C" {
 #define KPM_ERROR_CHECKSUM 6
 /*
  * This machine is not a supported target, or the registry holds nothing to give, or a pulled
- * bundle does not hold the files its manifest lists.
+ * bundle does not hold the files its manifest lists, or what is being pushed cannot be packed.
  */
 #define KPM_ERROR_UNSUPPORTED 7
+/* What is being pushed is already on the registry, where a version never changes. */
+#define KPM_ERROR_ALREADY_EXISTS 8
 /* The library hit a bug. Nothing is known about how far the call got. */
 #define KPM_ERROR_PANIC 99
 
@@ -253,6 +255,24 @@ int32_t kpm_blocking_pull_latest_core(const KpmStore *store, uint32_t provider,
                                       const char *registry_host, const char *token,
                                       char **out_path);
 
+/*
+ * Pushes a binary as a version of a package, and waits until the registry has it. target is
+ * the machine it was built for, such as "aarch64-apple-darwin" or "x86_64-unknown-linux-gnu",
+ * or NULL for this machine's own. The file at binary may have any name.
+ *
+ * A version holds one binary for each target, so push once for each. One already on the
+ * registry is never replaced: that is KPM_ERROR_ALREADY_EXISTS. Binaries for Windows cannot
+ * be pushed yet: those are KPM_ERROR_UNSUPPORTED.
+ */
+int32_t kpm_blocking_push_version(uint32_t provider, const char *profile_name,
+                                  const char *package, const char *version, const char *target,
+                                  const char *binary);
+int32_t kpm_blocking_push_version_core(const KpmStore *store, uint32_t provider,
+                                       const char *profile_name, const char *package,
+                                       const char *version, const char *target,
+                                       const char *binary, const char *registry_host,
+                                       const char *token);
+
 /* ---- Bundles in the local store ----------------------------------------------------- */
 
 /*
@@ -332,6 +352,22 @@ int32_t kpm_blocking_pull_latest_bundle_core(const KpmStore *store, uint32_t pro
                                              const char *profile_name, const char *package,
                                              const char *registry_host, const char *token,
                                              char **out_path);
+
+/*
+ * Pushes a directory as a version of a bundle, and waits until the registry has it. With a
+ * manifest.json at the top of the directory, only the files it lists are pushed. Without one,
+ * every file is, except those that are hidden or in a hidden directory, and the bundle is
+ * given a manifest listing them. The directory is not changed.
+ *
+ * A version already on the registry is never replaced: that is KPM_ERROR_ALREADY_EXISTS.
+ */
+int32_t kpm_blocking_push_bundle_version(uint32_t provider, const char *profile_name,
+                                         const char *package, const char *version,
+                                         const char *directory);
+int32_t kpm_blocking_push_bundle_version_core(const KpmStore *store, uint32_t provider,
+                                              const char *profile_name, const char *package,
+                                              const char *version, const char *directory,
+                                              const char *registry_host, const char *token);
 
 #ifdef __cplusplus
 }

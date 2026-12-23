@@ -106,4 +106,4 @@ $ kpm bundle list-versions-local my-files
 v0.1.0
 ```
 
-To publish a bundle of your own, see [What a Repository Has to Hold](../reference/repository.md#bundles).
+Next: [push your own](push.md), if you have binaries or bundles for others to pull.

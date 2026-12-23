@@ -29,9 +29,11 @@ class RequestError extends KpmError {}
 class ChecksumError extends KpmError {}
 /**
  * This machine is not a supported target, or the registry holds nothing to give, or a pulled
- * bundle does not hold the files its manifest lists.
+ * bundle does not hold the files its manifest lists, or what is being pushed cannot be packed.
  */
 class UnsupportedError extends KpmError {}
+/** What is being pushed is already on the registry, where a version never changes. */
+class AlreadyExistsError extends KpmError {}
 
 /** The kpm C library could not be found or loaded. */
 class LibraryNotFoundError extends Error {
@@ -50,6 +52,7 @@ const byStatus = {
   5: RequestError,
   6: ChecksumError,
   7: UnsupportedError,
+  8: AlreadyExistsError,
 };
 
 module.exports = {
@@ -63,6 +66,7 @@ module.exports = {
     RequestError,
     ChecksumError,
     UnsupportedError,
+    AlreadyExistsError,
     LibraryNotFoundError,
   },
 };

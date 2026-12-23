@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -94,3 +95,57 @@ def serve(bodies):
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{server.server_address[1]}", requests, server
+
+
+def serve_uploads():
+    """Stands in for a registry that keeps what is pushed to it, so it can be pulled again.
+
+    Returns:
+        The URL of the stand-in, the files it holds by `<package>:<version>:<file name>`, and the
+        server.
+    """
+    files = {}
+    sessions = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def answer(self, status, body=b"", headers=()):
+            self.send_response(status)
+            for name, value in headers:
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def read_body(self):
+            return self.rfile.read(int(self.headers["Content-Length"]))
+
+        def do_POST(self):  # noqa: N802
+            # says which file is coming, and is told where to send it
+            meta = json.loads(self.read_body())
+            sessions.append(f"{meta['packageId']}:{meta['versionId']}:{meta['filename']}")
+            location = f"http://{self.headers['Host']}/session/{len(sessions) - 1}"
+            self.answer(200, headers=[("Location", location)])
+
+        def do_PUT(self):  # noqa: N802
+            name = sessions[int(self.path.rsplit("/", 1)[1])]
+            contents = self.read_body()
+            operation = {"name": "operations/1", "done": True}
+            if name in files:
+                operation["error"] = {"code": 6, "message": "the file already exists"}
+            else:
+                files[name] = contents
+            self.answer(200, json.dumps({"operation": operation}).encode("utf-8"))
+
+        def do_GET(self):  # noqa: N802
+            name = re.search(r"/files/(.+):download", self.path).group(1)
+            if name in files:
+                self.answer(200, files[name])
+            else:
+                self.answer(404)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{server.server_address[1]}", files, server

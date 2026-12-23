@@ -155,10 +155,10 @@ function registryOf(options) {
 /**
  * Calls a registry function in whichever form the options ask for.
  *
- * @param {Function} caller callForList or callForText
+ * @param {Function} caller call, callForList or callForText
  * @param {string} name the name of the plain C function
  * @param {object} options the options the caller of the wrapper gave
- * @param {(string | null)[]} names the profile, package and version arguments
+ * @param {(string | null)[]} names the arguments between the provider and the registry's address
  */
 function callRegistry(caller, name, options, names) {
   const registry = registryOf(options);
@@ -227,6 +227,30 @@ function pullLatest(packageName, options = {}) {
   ]);
 }
 
+/**
+ * Pushes a binary as a version of a package, and waits until the registry has it. A version
+ * holds one binary for each target, so push once for each. One already on the registry is never
+ * replaced.
+ *
+ * @param {string} packageName the name of the package
+ * @param {string} version the version to push
+ * @param {string} binary the path of the binary, whose file name does not have to be the package's
+ * @param {object} [options] as for listRemotePackages, and `target`, the machine the binary was
+ *   built for, such as `x86_64-unknown-linux-gnu`; without it this machine's own is used
+ * @throws {AlreadyExistsError} the version is already on the registry
+ * @throws {NotFoundError} there is no profile to use, or no binary at the path
+ * @throws {UnsupportedError} the target is Windows, whose archives cannot be packed yet
+ */
+function pushVersion(packageName, version, binary, options = {}) {
+  callRegistry(call, 'kpm_blocking_push_version', options, [
+    text(options.profileName, 'profileName'),
+    requiredText(packageName, 'packageName'),
+    requiredText(version, 'version'),
+    text(options.target, 'target'),
+    requiredText(binary, 'binary'),
+  ]);
+}
+
 module.exports = {
   // shared with bundles, and not given out by index.js
   callRegistry,
@@ -239,6 +263,7 @@ module.exports = {
   listRemoteVersions,
   pullLatest,
   pullVersion,
+  pushVersion,
   runInheritedStdio,
   yieldPath,
 };

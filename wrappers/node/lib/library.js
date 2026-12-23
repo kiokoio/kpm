@@ -50,6 +50,9 @@ const OUT_LIST = '_Out_ KpmStringList *out';
 const RUN = 'const char *package, const char *version, const char **args, size_t args_len, _Out_ int32_t *out_exit_code';
 const RUN_FILE = RUN.replace('const char **args', 'const char *file_name, const char **args');
 const GET = 'const char *name, _Out_ void **out_project, _Out_ void **out_location, _Out_ void **out_repository';
+const VERSION = 'uint32_t provider, const char *profile_name, const char *package, const char *version';
+const PUSH = `${VERSION}, const char *target, const char *binary`;
+const PUSH_DIRECTORY = `${VERSION}, const char *directory`;
 const SIGNATURES = {
   kpm_store_new: '_Out_ KpmStore **out_store',
   kpm_store_at: 'const char *base_path, _Out_ KpmStore **out_store',
@@ -88,6 +91,8 @@ const SIGNATURES = {
   kpm_blocking_pull_version_core: `${STORE}, uint32_t provider, const char *profile_name, const char *package, const char *version, ${REGISTRY}, ${OUT_TEXT}`,
   kpm_blocking_pull_latest: `uint32_t provider, const char *profile_name, const char *package, ${OUT_TEXT}`,
   kpm_blocking_pull_latest_core: `${STORE}, uint32_t provider, const char *profile_name, const char *package, ${REGISTRY}, ${OUT_TEXT}`,
+  kpm_blocking_push_version: PUSH,
+  kpm_blocking_push_version_core: `${STORE}, ${PUSH}, ${REGISTRY}`,
   kpm_create_bundle: `const char *package, const char *version, ${OUT_TEXT}`,
   kpm_create_bundle_core: `${STORE}, const char *package, const char *version, ${OUT_TEXT}`,
   kpm_delete_bundle: 'const char *package, const char *version',
@@ -104,6 +109,8 @@ const SIGNATURES = {
   kpm_blocking_pull_bundle_version_core: `${STORE}, uint32_t provider, const char *profile_name, const char *package, const char *version, ${REGISTRY}, ${OUT_TEXT}`,
   kpm_blocking_pull_latest_bundle: `uint32_t provider, const char *profile_name, const char *package, ${OUT_TEXT}`,
   kpm_blocking_pull_latest_bundle_core: `${STORE}, uint32_t provider, const char *profile_name, const char *package, ${REGISTRY}, ${OUT_TEXT}`,
+  kpm_blocking_push_bundle_version: PUSH_DIRECTORY,
+  kpm_blocking_push_bundle_version_core: `${STORE}, ${PUSH_DIRECTORY}, ${REGISTRY}`,
 };
 
 let loaded = null;

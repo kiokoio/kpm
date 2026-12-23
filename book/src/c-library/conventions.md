@@ -15,7 +15,8 @@ Every function returns an `int32_t` status.
 | `KPM_ERROR_CREDENTIALS` | 4 | no credentials for the registry could be had |
 | `KPM_ERROR_REQUEST` | 5 | the registry could not be reached, or it refused the request |
 | `KPM_ERROR_CHECKSUM` | 6 | a download does not match its checksum |
-| `KPM_ERROR_UNSUPPORTED` | 7 | this machine is not a supported target, the registry holds nothing to give, or a pulled bundle is missing files |
+| `KPM_ERROR_UNSUPPORTED` | 7 | this machine is not a supported target, the registry holds nothing to give, a pulled bundle is missing files, or what is being pushed cannot be packed |
+| `KPM_ERROR_ALREADY_EXISTS` | 8 | the version being pushed is already on the registry |
 | `KPM_ERROR_PANIC` | 99 | the library hit a bug |
 
 After an error, `kpm_last_error_message()` returns the message. These are the same messages the `kpm` command prints, so [When Something Goes Wrong](../reference/troubleshooting.md) applies here too.
@@ -26,7 +27,7 @@ The message belongs to the library. Do not free it, and copy it if you need it a
 
 Strings you pass are NUL-terminated UTF-8. The library only reads them during the call, so they can be freed or reused straight after.
 
-An argument may be `NULL` only where the header says so. Where it is allowed it means "the default": a `NULL` version is the latest version, and a `NULL` profile name is the selected profile.
+An argument may be `NULL` only where the header says so. Where it is allowed it means "the default": a `NULL` version is the latest version, a `NULL` profile name is the selected profile, and a `NULL` target is this machine's own.
 
 ## Text coming out
 
@@ -99,7 +100,7 @@ When more than one file has the name, the status is `KPM_ERROR_INVALID_ARGUMENT`
 
 - The functions can be called from any thread, and the last error is kept per thread.
 - The library does not stop two calls from changing the same store at once. If two threads might pull the same version or edit the same profile, arrange that yourself.
-- The `kpm_blocking_` functions wait for the registry and can take as long as a download takes. They must not be called from inside an async runtime.
+- The `kpm_blocking_` functions wait for the registry and can take as long as a download or an upload takes. They must not be called from inside an async runtime.
 
 ## Other languages
 

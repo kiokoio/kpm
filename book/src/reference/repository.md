@@ -2,6 +2,8 @@
 
 kpm pulls binaries and [bundles](#bundles) that someone else has put on the registry. This page is for that someone: it says how a repository must be laid out for kpm to pull from it.
 
+[`kpm bin push` and `kpm bundle push`](../getting-started/push.md) do all of this for you. Read on if you publish with other tools, or want to know what is there.
+
 ## Layout
 
 The repository is a **generic** format repository on Google Artifact Registry. It holds packages, a package holds versions, and each version holds one archive per platform with a checksum file beside it:
@@ -66,7 +68,9 @@ At the top of the archive is a `manifest.json` listing every file by its name an
 - **A file that is not listed cannot be asked for** by name, though it is unpacked with the rest.
 - **A file meant to be run has to be executable** (`chmod +x`) before it is archived. The archive keeps the setting.
 
-### Making one
+### Making one by hand
+
+`kpm bundle push` writes a manifest when there is none. To do it yourself:
 
 This Python script writes the manifest for every file in a directory. Save it as `write_manifest.py`:
 

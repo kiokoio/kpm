@@ -20,9 +20,11 @@ export class RequestError extends KpmError {}
 export class ChecksumError extends KpmError {}
 /**
  * This machine is not a supported target, or the registry holds nothing to give, or a pulled
- * bundle does not hold the files its manifest lists.
+ * bundle does not hold the files its manifest lists, or what is being pushed cannot be packed.
  */
 export class UnsupportedError extends KpmError {}
+/** What is being pushed is already on the registry, where a version never changes. */
+export class AlreadyExistsError extends KpmError {}
 /** The kpm C library could not be found or loaded. */
 export class LibraryNotFoundError extends Error {}
 
@@ -79,6 +81,14 @@ export interface RegistryOptions extends ProviderOptions {
   token?: string;
 }
 
+export interface PushOptions extends RegistryOptions {
+  /**
+   * The machine the binary was built for, such as `x86_64-unknown-linux-gnu`; this machine's own
+   * when left out.
+   */
+  target?: string | null;
+}
+
 /** Saves a Google profile, replacing one of the same name. */
 export function createGoogleProfile(name: string, profile: GoogleProfile, options?: StoreOptions): void;
 /** Replaces what an existing Google profile points at. */
@@ -118,6 +128,8 @@ export function listRemoteVersions(packageName: string, options?: RegistryOption
 export function pullVersion(packageName: string, version: string, options?: RegistryOptions): string;
 /** Pulls the latest version of a package and gives the path of its binary. */
 export function pullLatest(packageName: string, options?: RegistryOptions): string;
+/** Pushes the binary at a path as a version of a package, for one target. */
+export function pushVersion(packageName: string, version: string, binary: string, options?: PushOptions): void;
 
 /** Creates the directory of a version of a bundle and gives its path. */
 export function createBundle(packageName: string, version: string, options?: StoreOptions): string;
@@ -141,3 +153,8 @@ export function runBundleInheritedStdio(packageName: string, fileName: string, a
 export function pullBundleVersion(packageName: string, version: string, options?: RegistryOptions): string;
 /** Pulls the latest version of a bundle and gives the path of its directory. */
 export function pullLatestBundle(packageName: string, options?: RegistryOptions): string;
+/**
+ * Pushes a directory as a version of a bundle. With a manifest.json in it, only the files listed
+ * are pushed; without one, every file that is not hidden is.
+ */
+export function pushBundleVersion(packageName: string, version: string, directory: string, options?: RegistryOptions): void;

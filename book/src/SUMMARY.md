@@ -10,6 +10,7 @@
 - [Pull a Binary](getting-started/pull.md)
 - [Run It](getting-started/run.md)
 - [Use a Bundle](getting-started/bundles.md)
+- [Push Your Own](getting-started/push.md)
 
 # C Library
 

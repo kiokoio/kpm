@@ -2,6 +2,7 @@
 use crate::args::RemoteArgs;
 use clap::Subcommand;
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 #[derive(Subcommand, Debug)]
 pub enum BundleCmd {
@@ -102,6 +103,26 @@ kpm bundle pull-version my-files v0.1.0 --profile test"
         package: String,
         #[arg(help = "The version to pull.")]
         version: String,
+        #[command(flatten)]
+        remote: RemoteArgs,
+    },
+    #[command(
+        about = "Push a directory as a version of a bundle.",
+        long_about = "Push a directory to a profile's registry repository as a version of a bundle.\n\n\
+With a `manifest.json` in the directory, only the files it lists are pushed. Without one, every\n\
+file is, except hidden ones such as `.env`, and the bundle is given a manifest listing them. A\n\
+version already on the registry is never replaced.\n\n\
+Examples:\n  \
+kpm bundle push my-files v0.1.0 path/to/my-files\n  \
+kpm bundle push my-files v0.1.0 path/to/my-files --profile test"
+    )]
+    Push {
+        #[arg(help = "The name of the bundle.")]
+        package: String,
+        #[arg(help = "The version to push.")]
+        version: String,
+        #[arg(help = "The path of the directory.")]
+        directory: PathBuf,
         #[command(flatten)]
         remote: RemoteArgs,
     },

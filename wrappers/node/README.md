@@ -37,6 +37,13 @@ kpm.pullLatestBundle('my-files');
 console.log(kpm.yieldBundlePath('my-files', 'notes.txt'));
 ```
 
+Both can be pushed to the registry too:
+
+```js
+kpm.pushVersion('my-tool', 'v0.1.2', 'target/release/my-tool');
+kpm.pushBundleVersion('my-files', 'v0.1.0', 'path/to/my-files');
+```
+
 Every function is synchronous, and takes `store` in its options to work in a store of your own:
 
 ```js

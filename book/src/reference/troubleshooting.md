@@ -46,6 +46,19 @@ kpm reached Google and was refused, or could not reach it at all. The rest of th
 - **A 404 status** usually means the project, location or repository in the profile is wrong, or the package or version does not exist. Check with `kpm profile google get`. Pulling a bundle with `kpm bin`, or a binary with `kpm bundle`, gives this too, because their archives are named differently.
 - **A connection error** means the machine is offline or something is blocking the request.
 
+## `the registry refused the upload: ...`
+
+kpm reached the registry, and it would not take what you pushed. The rest of the message is the registry's own.
+
+- **A 401 status** means the sign-in was not accepted. Sign in again, or set a new token if you use `KPM_GOOGLE_ACCESS_TOKEN`.
+- **A 403 status** means your account may not write to the repository. Ask its owner for the Artifact Registry Writer role.
+- **A 404 status** usually means the project, location or repository in the profile is wrong.
+- **A 400 status** usually means it does not allow the package or version name, or the repository is not of the generic format.
+
+## `... is already on the registry`
+
+That version has been pushed before, and a version is never replaced. Push under a new version.
+
 ## `... does not match its checksum`
 
 The archive that arrived is not the one that was published. Run the pull again; if it happens twice, the archive or its checksum on the registry is wrong and whoever published it needs to know. Nothing is kept from a failed pull.

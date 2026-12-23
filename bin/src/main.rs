@@ -1,4 +1,5 @@
-//! The `kpm` command: pulls binaries from a registry into the local store and runs them.
+//! The `kpm` command: pulls binaries from a registry into the local store, runs them, and pushes
+//! new ones.
 use crate::routes::{
     bin_packages::{bin_route, interface::BinCmd},
     bundles::{bundle_route, interface::BundleCmd},
@@ -13,7 +14,7 @@ mod routes;
     name = "kpm",
     about = "Package manager for binaries held in a registry.",
     long_about = "Package manager for binaries held in a registry.\n\n\
-A profile says which registry repository to pull from, and a pulled binary is kept in the\n\
+A profile says which registry repository to use, and a pulled binary is kept in the\n\
 local store, one directory per package and version.\n\n\
 Use `kpm <section> --help` to see commands for a section.\n\
 Use `kpm <section> <command> --help` for command-specific help.\n\n\
@@ -32,16 +33,16 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Section {
-    #[command(subcommand, about = "Pull, list, run and remove binaries")]
+    #[command(subcommand, about = "Pull, push, list, run and remove binaries")]
     Bin(BinCmd),
     #[command(
         subcommand,
-        about = "Pull, list and remove bundles of files, and run files in them"
+        about = "Pull, push, list and remove bundles of files, and run files in them"
     )]
     Bundle(BundleCmd),
     #[command(
         subcommand,
-        about = "Manage the profiles that say which registry to pull from"
+        about = "Manage the profiles that say which registry to use"
     )]
     Profile(ProfileCmd),
 }

@@ -8,8 +8,9 @@ The registry does not say which packages are bundles, so `list_remote_packages` 
 bundles and binaries, and `list_remote_versions` gives the versions of either.
 """
 
+import os
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import List, Optional, Sequence, Union
 
 from .bin_packages import call_registry, run_and_wait
 from .library import call, call_for_list, call_for_text, encode
@@ -223,4 +224,48 @@ def pull_latest_bundle(
             registry_host,
             token,
         )
+    )
+
+
+def push_bundle_version(
+    package: str,
+    version: str,
+    directory: Union[str, "os.PathLike[str]"],
+    *,
+    profile_name: Optional[str] = None,
+    provider: Provider = Provider.GOOGLE,
+    store: Optional[Store] = None,
+    registry_host: Optional[str] = None,
+    token: Optional[str] = None,
+) -> None:
+    """Pushes a directory as a version of a bundle, and waits until the registry has it. A
+    version already on the registry is never replaced.
+
+    With a `manifest.json` at the top of the directory, only the files it lists are pushed.
+    Without one, every file is, except those that are hidden or in a hidden directory, and the
+    bundle is given a manifest listing them. The directory is not changed.
+
+    Args:
+        package: the name of the bundle.
+        version: the version to push.
+        directory: the path of the directory.
+        profile_name: the name of the profile, or `None` for the provider's selected profile.
+        provider: the provider of the registry.
+        store: the store the profile is in; given with `registry_host` and `token`.
+        registry_host: the URL of the registry.
+        token: the bearer token for the registry.
+
+    Raises:
+        AlreadyExistsError: the version is already on the registry.
+        NotFoundError: there is no profile to use, or nothing at the path.
+        UnsupportedError: the directory cannot be made into a bundle.
+    """
+    names = (
+        encode(profile_name, "profile_name"),
+        encode(package, "package"),
+        encode(version, "version"),
+        encode(os.fspath(directory), "directory"),
+    )
+    call_registry(
+        call, "kpm_blocking_push_bundle_version", provider, names, store, registry_host, token
     )

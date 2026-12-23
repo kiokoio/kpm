@@ -34,13 +34,13 @@ $ kpm bundle yield-path my-files notes.txt
 - **A profile** is a named pointer at one repository on a registry. You create it once.
 - **A pull** downloads the archive (for a binary, the one built for your machine), checks it against the checksum published beside it, and unpacks it into the local store.
 - **The local store** holds every pulled binary at `bin/<package>/<version>/`, and every bundle at `bundle/<package>/<version>/`.
+- **A push** packs a binary or a directory and puts it on the registry with its checksum, for others to pull.
 - **A run** finds the binary, or the file of a bundle, in the store and starts it with your terminal as its input and output.
 
 ## What it does not do yet
 
-- **Windows cannot pull.** kpm builds for Windows, but only `.tar.gz` archives can be unpacked so far.
+- **Windows cannot pull.** kpm builds for Windows, but only `.tar.gz` archives can be unpacked so far. Binaries for Windows cannot be pushed either.
 - **One registry.** Google Artifact Registry is the only backend.
-- **No upload.** kpm pulls binaries and bundles; putting them on the registry is done with Google's own tools.
 
 ## Where to start
 

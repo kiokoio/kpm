@@ -9,9 +9,10 @@ the real registry and the user's login, so a test can point them at a stand-in s
 """
 
 import ctypes
+import os
 import sys
 from pathlib import Path
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence, Union
 
 from .library import call, call_for_list, call_for_text, encode, text_array
 from .profiles import Provider
@@ -168,10 +169,10 @@ def call_registry(
     """Calls a registry function in whichever form the caller of the wrapper asked for.
 
     Args:
-        caller: `call_for_list` or `call_for_text`.
+        caller: `call`, `call_for_list` or `call_for_text`.
         name: the name of the plain C function.
         provider: the provider of the registry.
-        names: the profile, package and version arguments.
+        names: the arguments between the provider and the registry's address.
         store: the store to use; given with `registry_host` and `token`.
         registry_host: the URL of the registry.
         token: the bearer token for the registry.
@@ -333,4 +334,49 @@ def pull_latest(
             registry_host,
             token,
         )
+    )
+
+
+def push_version(
+    package: str,
+    version: str,
+    binary: Union[str, "os.PathLike[str]"],
+    *,
+    target: Optional[str] = None,
+    profile_name: Optional[str] = None,
+    provider: Provider = Provider.GOOGLE,
+    store: Optional[Store] = None,
+    registry_host: Optional[str] = None,
+    token: Optional[str] = None,
+) -> None:
+    """Pushes a binary as a version of a package, and waits until the registry has it. A version
+    holds one binary for each target, so push once for each. One already on the registry is
+    never replaced.
+
+    Args:
+        package: the name of the package.
+        version: the version to push.
+        binary: the path of the binary, whose file name does not have to be the package's.
+        target: the machine the binary was built for, such as `x86_64-unknown-linux-gnu`, or
+            `None` for this machine's own.
+        profile_name: the name of the profile, or `None` for the provider's selected profile.
+        provider: the provider of the registry.
+        store: the store the profile is in; given with `registry_host` and `token`.
+        registry_host: the URL of the registry.
+        token: the bearer token for the registry.
+
+    Raises:
+        AlreadyExistsError: the version is already on the registry.
+        NotFoundError: there is no profile to use, or nothing at the path.
+        UnsupportedError: the target is Windows, whose archives cannot be packed yet.
+    """
+    names = (
+        encode(profile_name, "profile_name"),
+        encode(package, "package"),
+        encode(version, "version"),
+        encode(target, "target"),
+        encode(os.fspath(binary), "binary"),
+    )
+    call_registry(
+        call, "kpm_blocking_push_version", provider, names, store, registry_host, token
     )

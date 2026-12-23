@@ -151,6 +151,17 @@ def _declare(lib: ctypes.CDLL) -> None:
         "kpm_blocking_pull_version_core": [store, provider, text, text, text, *registry, out_text],
         "kpm_blocking_pull_latest": [provider, text, text, out_text],
         "kpm_blocking_pull_latest_core": [store, provider, text, text, *registry, out_text],
+        "kpm_blocking_push_version": [provider, text, text, text, text, text],
+        "kpm_blocking_push_version_core": [
+            store,
+            provider,
+            text,
+            text,
+            text,
+            text,
+            text,
+            *registry,
+        ],
         "kpm_create_bundle": [text, text, out_text],
         "kpm_create_bundle_core": [store, text, text, out_text],
         "kpm_delete_bundle": [text, text],
@@ -190,6 +201,16 @@ def _declare(lib: ctypes.CDLL) -> None:
         ],
         "kpm_blocking_pull_latest_bundle": [provider, text, text, out_text],
         "kpm_blocking_pull_latest_bundle_core": [store, provider, text, text, *registry, out_text],
+        "kpm_blocking_push_bundle_version": [provider, text, text, text, text],
+        "kpm_blocking_push_bundle_version_core": [
+            store,
+            provider,
+            text,
+            text,
+            text,
+            text,
+            *registry,
+        ],
     }
     for name, arguments in signatures.items():
         function = getattr(lib, name)

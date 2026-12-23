@@ -21,8 +21,10 @@ pub const KPM_ERROR_REQUEST: i32 = 5;
 /// A download does not match its checksum, or the checksum could not be read.
 pub const KPM_ERROR_CHECKSUM: i32 = 6;
 /// What was asked for cannot be had: this machine is not a supported target, or the
-/// registry holds nothing to give.
+/// registry holds nothing to give, or what is being pushed cannot be packed.
 pub const KPM_ERROR_UNSUPPORTED: i32 = 7;
+/// What is being pushed is already on the registry, where a version never changes.
+pub const KPM_ERROR_ALREADY_EXISTS: i32 = 8;
 /// The library hit a bug. Nothing is known about how far the call got.
 pub const KPM_ERROR_PANIC: i32 = 99;
 
@@ -77,7 +79,8 @@ impl From<RegistryError> for FfiError {
         let status = match error {
             RegistryError::Store(error) => return error.into(),
             RegistryError::Token(_) => KPM_ERROR_CREDENTIALS,
-            RegistryError::Request(_) => KPM_ERROR_REQUEST,
+            RegistryError::Request(_) | RegistryError::Refused(_) => KPM_ERROR_REQUEST,
+            RegistryError::AlreadyExists(_) => KPM_ERROR_ALREADY_EXISTS,
             RegistryError::Model(_) => KPM_ERROR_UNSUPPORTED,
             RegistryError::Checksum(_) => KPM_ERROR_CHECKSUM,
         };

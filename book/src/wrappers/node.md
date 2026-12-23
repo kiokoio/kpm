@@ -84,9 +84,9 @@ import kpm from '@kiokoio/kpm';
 
 ## Every call is synchronous
 
-Each function returns when its work is done; none returns a promise. A pull holds up the event loop for as long as the download takes, so nothing else in the process runs meanwhile.
+Each function returns when its work is done; none returns a promise. A pull or a push holds up the event loop for as long as the transfer takes, so nothing else in the process runs meanwhile.
 
-That is fine for scripts and command-line tools. In a server, do pulls in a [worker thread](https://nodejs.org/api/worker_threads.html) so requests keep being answered.
+That is fine for scripts and command-line tools. In a server, do them in a [worker thread](https://nodejs.org/api/worker_threads.html) so requests keep being answered.
 
 ## Versions
 
@@ -127,6 +127,20 @@ process.exitCode = kpm.runBundleInheritedStdio('my-files', 'linux/convert', ['--
 
 When more than one file in the bundle has the name, the error lists their paths. Ask again with one of them, such as `linux/convert`. The names and paths are the ones in the `manifest.json` at the top of the directory.
 
+## Push
+
+[Pushing](../getting-started/push.md) puts a binary or a directory on the registry for others to pull. It needs the Artifact Registry Writer role.
+
+```js
+kpm.pushVersion('my-tool', 'v0.1.2', 'target/release/my-tool');
+kpm.pushVersion('my-tool', 'v0.1.2', 'build/my-tool-linux', {
+  target: 'x86_64-unknown-linux-gnu',
+});
+kpm.pushBundleVersion('my-files', 'v0.1.0', 'path/to/my-files');
+```
+
+Without `target`, the binary is taken to be built for the machine you are on. A version already on the registry is never replaced: pushing it again throws `AlreadyExistsError`.
+
 ## Errors
 
 A failed call throws a subclass of `kpm.KpmError`. The message is the same text the `kpm` command prints, so [When Something Goes Wrong](../reference/troubleshooting.md) applies.
@@ -156,7 +170,8 @@ try {
 | `CredentialsError` | you are not signed in |
 | `RequestError` | the registry could not be reached, or refused the request |
 | `ChecksumError` | a download does not match its checksum |
-| `UnsupportedError` | there is no build for this machine, nothing to pull, or a pulled bundle is missing files |
+| `UnsupportedError` | there is no build for this machine, nothing to pull, a pulled bundle is missing files, or what is being pushed cannot be packed |
+| `AlreadyExistsError` | the version being pushed is already on the registry |
 | `StoreError` | the local store could not be read or written |
 
 A binary that runs and exits with a failure is not an error: `runInheritedStdio` returns its exit code.
@@ -221,6 +236,7 @@ The functions that talk to a registry take `registryHost` and `token` together w
 | `listRemoteVersions(package)` | names the versions of a package | `kpm bin list-versions-remote` |
 | `pullLatest(package)` | pulls the newest version | `kpm bin pull-latest` |
 | `pullVersion(package, version)` | pulls one version | `kpm bin pull-version` |
+| `pushVersion(package, version, binary, { target })` | pushes a binary | `kpm bin push` |
 | `listLocalPackages()` | names the packages in the store | `kpm bin list-local` |
 | `listLocalVersions(package)` | names the local versions of a package | `kpm bin list-versions-local` |
 | `yieldPath(package, { version })` | gives the path of a binary | `kpm bin yield-path` |
@@ -229,6 +245,7 @@ The functions that talk to a registry take `registryHost` and `token` together w
 | `createPackage(package, version)` | makes the directory of a version | `kpm bin create` |
 | `pullLatestBundle(package)` | pulls the newest version of a bundle | `kpm bundle pull-latest` |
 | `pullBundleVersion(package, version)` | pulls one version of a bundle | `kpm bundle pull-version` |
+| `pushBundleVersion(package, version, directory)` | pushes a directory as a version of a bundle | `kpm bundle push` |
 | `listLocalBundles()` | names the bundles in the store | `kpm bundle list-local` |
 | `listLocalBundleVersions(package)` | names the local versions of a bundle | `kpm bundle list-versions-local` |
 | `yieldBundlePath(package, file, { version })` | gives the path of a file of a bundle | `kpm bundle yield-path` |

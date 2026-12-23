@@ -6,6 +6,7 @@ pub mod list_local;
 pub mod list_versions_local;
 pub mod pull_latest;
 pub mod pull_version;
+pub mod push;
 pub mod run;
 pub mod yield_path;
 
@@ -36,6 +37,12 @@ pub async fn bundle_route(cmd: BundleCmd) -> CliResult {
             version,
             remote,
         } => pull_version::pull_version(package, version, remote).await,
+        BundleCmd::Push {
+            package,
+            version,
+            directory,
+            remote,
+        } => push::push(package, version, directory, remote).await,
         BundleCmd::Run { version, command } => run::run(version, command),
         BundleCmd::YieldPath {
             package,
