@@ -17,7 +17,7 @@ class KpmError extends Error {
 
 /** An argument was not a valid name, or not one of the values allowed. */
 class InvalidArgumentError extends KpmError {}
-/** The profile, package, version or binary asked for is not there. */
+/** The profile, package, version, binary or file of a bundle asked for is not there. */
 class NotFoundError extends KpmError {}
 /** The local store could not be read or written, or the binary could not be started. */
 class StoreError extends KpmError {}
@@ -27,7 +27,10 @@ class CredentialsError extends KpmError {}
 class RequestError extends KpmError {}
 /** A download does not match its checksum, or the checksum could not be read. */
 class ChecksumError extends KpmError {}
-/** This machine is not a supported target, or the registry holds nothing to give. */
+/**
+ * This machine is not a supported target, or the registry holds nothing to give, or a pulled
+ * bundle does not hold the files its manifest lists.
+ */
 class UnsupportedError extends KpmError {}
 
 /** The kpm C library could not be found or loaded. */

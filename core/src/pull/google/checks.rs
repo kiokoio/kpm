@@ -2,7 +2,7 @@
 //!
 //! Every file on the registry has a `<file name>.sha256` beside it, holding the SHA-256 of the
 //! file as hex, optionally followed by the file's name as `sha256sum` writes it.
-use super::pull::{DownloadFut, PullError};
+use super::package_types::pull_bin::{DownloadFut, PullError};
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{ErrorKind, Read};
@@ -130,7 +130,7 @@ pub fn to_hex(bytes: &[u8]) -> String {
 mod tests {
 
     use super::*;
-    use crate::pull::google::pull::download_file;
+    use crate::pull::google::package_types::pull_bin::download_file;
     use crate::test_utils::bin_packages::checksum_file;
     use crate::test_utils::google_serve::serve_once;
     use std::env::temp_dir;

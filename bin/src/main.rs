@@ -1,6 +1,7 @@
 //! The `kpm` command: pulls binaries from a registry into the local store and runs them.
 use crate::routes::{
     bin_packages::{bin_route, interface::BinCmd},
+    bundles::{bundle_route, interface::BundleCmd},
     profiles::{interface::ProfileCmd, profile_route},
 };
 use clap::{Parser, Subcommand};
@@ -20,7 +21,8 @@ Examples:\n  \
 kpm profile google create test --project my-project --location europe-west2 --repository my-repo\n  \
 kpm profile google select test\n  \
 kpm bin pull-latest kioko-compiler\n  \
-kpm bin run kioko-compiler --help",
+kpm bin run kioko-compiler --help\n  \
+kpm bundle pull-latest my-files",
     version
 )]
 struct Cli {
@@ -34,6 +36,11 @@ enum Section {
     Bin(BinCmd),
     #[command(
         subcommand,
+        about = "Pull, list and remove bundles of files, and run files in them"
+    )]
+    Bundle(BundleCmd),
+    #[command(
+        subcommand,
         about = "Manage the profiles that say which registry to pull from"
     )]
     Profile(ProfileCmd),
@@ -44,6 +51,7 @@ async fn main() {
     let cli = Cli::parse();
     let result = match cli.section {
         Section::Bin(cmd) => bin_route(cmd).await,
+        Section::Bundle(cmd) => bundle_route(cmd).await,
         Section::Profile(cmd) => profile_route(cmd),
     };
 

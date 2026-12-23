@@ -9,6 +9,7 @@
 - [Create a Profile](getting-started/profile.md)
 - [Pull a Binary](getting-started/pull.md)
 - [Run It](getting-started/run.md)
+- [Use a Bundle](getting-started/bundles.md)
 
 # C Library
 

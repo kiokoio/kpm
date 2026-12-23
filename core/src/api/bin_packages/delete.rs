@@ -1,6 +1,9 @@
 //! Deletes the directory of a version of a binary package from the local store.
-use super::list_versions_local::{list_local_versions_core, package_dir_core};
-use crate::local_store::{dirs::PackageManagerStore, paths::check_directory_name};
+use super::list_versions_local::{list_local_versions_of_type_core, package_dir_core};
+use crate::local_store::{
+    dirs::PackageManagerStore,
+    paths::{PathType, check_directory_name},
+};
 use std::io::{Error, ErrorKind};
 
 /// Deletes a version of a package from the local store. When it was the package's last
@@ -27,15 +30,32 @@ pub fn delete_package_core(
     package: &str,
     version: &str,
 ) -> Result<(), Error> {
+    delete_package_of_type_core(store, PathType::Bins, package, version)
+}
+
+/// Deletes a version of a package of one kind from a store. The version has to be there. When
+/// it was the package's last version, the package's directory goes with it.
+///
+/// # Arguments
+/// * `store` - the store the package is in
+/// * `path_type` - the kind of package it is
+/// * `package` - the name of the package
+/// * `version` - the version to delete
+pub fn delete_package_of_type_core(
+    store: &PackageManagerStore,
+    path_type: PathType,
+    package: &str,
+    version: &str,
+) -> Result<(), Error> {
     check_directory_name(version)?;
-    let versions = list_local_versions_core(store, package)?;
+    let versions = list_local_versions_of_type_core(store, path_type, package)?;
     if !versions.iter().any(|local| local == version) {
         return Err(Error::new(
             ErrorKind::NotFound,
             format!("the local package `{package}` has no version `{version}`"),
         ));
     }
-    let package_dir = package_dir_core(store, package)?;
+    let package_dir = package_dir_core(store, path_type, package)?;
     std::fs::remove_dir_all(package_dir.join(version))?;
 
     // a package with no versions left would still be listed, so it goes too. This only removes
@@ -53,6 +73,7 @@ mod tests {
 
     use super::*;
     use crate::api::bin_packages::list_local::list_local_packages_core;
+    use crate::api::bin_packages::list_versions_local::list_local_versions_core;
     use crate::test_utils::bin_packages::store_with_packages;
     use std::fs::remove_dir_all;
 

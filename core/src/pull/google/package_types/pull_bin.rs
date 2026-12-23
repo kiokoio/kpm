@@ -23,16 +23,6 @@ use reqwest::{Client, Response};
 //
 // targets:   aarch64-apple-darwin, x86_64-apple-darwin, aarch64-unknown-linux-gnu,
 //            x86_64-unknown-linux-gnu, x86_64-pc-windows-msvc
-/// The parts that name a binary on the registry.
-pub struct BinaryMeta {
-    /// The version of the package, as tagged on the registry.
-    pub version: String,
-    /// The name of the package the binary belongs to.
-    pub name: String,
-    /// The target triple the binary is built for.
-    pub target: String,
-}
-
 /// The call that asks the registry for a file, passed into [`download_binary`] so a test can
 /// stand in for the registry.
 ///

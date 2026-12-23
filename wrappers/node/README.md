@@ -30,6 +30,13 @@ console.log('pulled to', binary);
 process.exitCode = kpm.runInheritedStdio('my-tool', ['--help']);
 ```
 
+A bundle is a directory of files kept as one package, and has functions of its own:
+
+```js
+kpm.pullLatestBundle('my-files');
+console.log(kpm.yieldBundlePath('my-files', 'notes.txt'));
+```
+
 Every function is synchronous, and takes `store` in its options to work in a store of your own:
 
 ```js

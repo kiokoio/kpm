@@ -43,7 +43,7 @@ The name does not match a profile. `kpm profile google list` shows the ones you 
 kpm reached Google and was refused, or could not reach it at all. The rest of the message says which.
 
 - **A 403 status** means your account may not read the repository. Ask its owner for the Artifact Registry Reader role.
-- **A 404 status** usually means the project, location or repository in the profile is wrong, or the package or version does not exist. Check with `kpm profile google get`.
+- **A 404 status** usually means the project, location or repository in the profile is wrong, or the package or version does not exist. Check with `kpm profile google get`. Pulling a bundle with `kpm bin`, or a binary with `kpm bundle`, gives this too, because their archives are named differently.
 - **A connection error** means the machine is offline or something is blocking the request.
 
 ## `... does not match its checksum`
@@ -60,4 +60,20 @@ The archive unpacked, but there is no executable named after the package inside 
 
 ## `there is no local package named ...`
 
-You tried to run or list a package that has not been pulled. `kpm bin list-local` shows what is in the store.
+You tried to use a package that has not been pulled. `kpm bin list-local` shows the binaries in the store, and `kpm bundle list-local` the bundles. The two are kept apart, so a bundle is not found by `kpm bin`, nor a binary by `kpm bundle`.
+
+## `the local bundle ... has more than one file ...`
+
+Files in different directories of the bundle share the name. Ask for one by its path; the message lists them.
+
+## `the local bundle ... has no file ...`
+
+The bundle's `manifest.json` does not list a file with that name or path. Open the manifest to see what it does list; `kpm bundle pull-latest` prints the directory it is in.
+
+## `could not read the bundle's manifest.json: ...` or `the bundle has no file at ...`
+
+The bundle is not whole: its manifest is missing, or lists a file that is not there. From a pull, the archive on the registry is wrong and whoever published it needs to know; the usual cause is archiving the directory instead of its contents. See [bundles](repository.md#bundles). For a bundle already in the store, delete that version and pull it again.
+
+## `Permission denied` from `kpm bundle run`
+
+The file is not marked as executable. Either it is not a program, or it was archived without `chmod +x`.

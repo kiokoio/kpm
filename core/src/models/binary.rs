@@ -111,7 +111,7 @@ impl From<&BinaryExtension> for String {
 /// # Returns
 /// The file name without its extension and the extension found, or an error when the extension
 /// is not a supported one.
-fn strip_extension(file_name: &str) -> Result<(&str, BinaryExtension), ModelError> {
+pub fn strip_extension(file_name: &str) -> Result<(&str, BinaryExtension), ModelError> {
     for extension in BinaryExtension::ALL {
         let extension_str: String = (&extension).into();
         if let Some(stem) = file_name.strip_suffix(&extension_str) {

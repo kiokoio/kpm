@@ -9,6 +9,7 @@ use std::ffi::OsStr;
 use std::io::{Error, stderr, stdin, stdout};
 #[cfg(unix)]
 use std::os::fd::AsFd;
+use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 
 /// Runs a package's binary with the caller's input and output, and waits for it to finish.
@@ -48,8 +49,21 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let binary = yield_path_core(store, package, version)?;
-    Command::new(binary)
+    run_path_inherited_stdio_core(&yield_path_core(store, package, version)?, args)
+}
+
+/// Runs the executable at a path with the caller's input and output, and waits for it to
+/// finish. Failing is not an error here: how it finished is in the exit status given back.
+///
+/// # Arguments
+/// * `executable` - the path of the file to run
+/// * `args` - the arguments to give the executable
+pub fn run_path_inherited_stdio_core<I, S>(executable: &Path, args: I) -> Result<ExitStatus, Error>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    Command::new(executable)
         .args(args)
         .stdin(inherited_stdio_core(stdin()))
         .stdout(inherited_stdio_core(stdout()))

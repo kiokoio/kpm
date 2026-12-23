@@ -1,5 +1,6 @@
 """What the tests share: a store on a temporary directory, and a stand-in registry."""
 
+import json
 import os
 import shutil
 import sys
@@ -48,6 +49,24 @@ class StoreTestCase(unittest.TestCase):
         os.chmod(binary, 0o755)
         return binary
 
+    def add_bundle(self, version: str, contents: str = "") -> Path:
+        """Puts a version of the bundle `tools` in the test's store, by its files."""
+        directory = self.directory / "bundle" / "tools" / version
+        for path, text in bundle_files(contents or version).items():
+            file = directory / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text)
+            os.chmod(file, 0o755)
+        return directory
+
+
+def bundle_files(contents: str) -> dict:
+    """Gives the path and the contents of each file of a bundle, its manifest included. Two of
+    the files have the name `convert`."""
+    paths = ["a/convert", "b/convert", "docs/notes.txt"]
+    manifest = {"files": [{"name": path.split("/")[-1], "path": path} for path in paths]}
+    return {"manifest.json": json.dumps(manifest), **{path: contents for path in paths}}
+
 
 def serve(bodies):
     """Stands in for a registry: answers one request per body given, in order.
@@ -61,7 +80,8 @@ def serve(bodies):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
             requests.append((self.path, self.headers.get("Authorization")))
-            body = remaining.pop(0).encode("utf-8")
+            body = remaining.pop(0)
+            body = body.encode("utf-8") if isinstance(body, str) else body
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))

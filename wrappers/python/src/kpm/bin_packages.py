@@ -11,9 +11,9 @@ the real registry and the user's login, so a test can point them at a stand-in s
 import ctypes
 import sys
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence
 
-from .library import call, call_for_list, call_for_text, check, encode, library, text_array
+from .library import call, call_for_list, call_for_text, encode, text_array
 from .profiles import Provider
 from .store import Store
 
@@ -125,42 +125,75 @@ def run_inherited_stdio(
     Raises:
         NotFoundError: the package, the version or its binary is not in the store.
     """
+    names = (encode(package, "package"), encode(version, "version"))
+    return run_and_wait("kpm_run_inherited_stdio", names, args, store)
+
+
+def run_and_wait(
+    name: str, names: Sequence[Optional[bytes]], args: Sequence[str], store: Optional[Store]
+) -> int:
+    """Calls a function that runs something with this process's input and output.
+
+    Args:
+        name: the name of the plain C function.
+        names: the arguments saying what to run.
+        args: the arguments to give what is run.
+        store: the store it is in, or `None` for the default store.
+
+    Returns:
+        The exit code, or -1 when it was stopped by a signal.
+    """
     array, count = text_array(args, "args")
     exit_code = ctypes.c_int32(-1)
-    names = (encode(package, "package"), encode(version, "version"))
+    rest = (*names, array, count, ctypes.byref(exit_code))
     # what Python has printed so far goes out first, so the two outputs stay in order
     sys.stdout.flush()
     sys.stderr.flush()
     if store is None:
-        status = library().kpm_run_inherited_stdio(*names, array, count, ctypes.byref(exit_code))
+        call(name, *rest)
     else:
-        status = library().kpm_run_inherited_stdio_core(
-            store.handle, *names, array, count, ctypes.byref(exit_code)
-        )
-    check(status)
+        call(f"{name}_core", store.handle, *rest)
     return exit_code.value
 
 
-def _registry(
-    store: Optional[Store], registry_host: Optional[str], token: Optional[str]
-) -> Optional[tuple]:
-    """Works out which form of a registry function to call.
+def call_registry(
+    caller: Callable,
+    name: str,
+    provider: Provider,
+    names: Sequence[Optional[bytes]],
+    store: Optional[Store],
+    registry_host: Optional[str],
+    token: Optional[str],
+):
+    """Calls a registry function in whichever form the caller of the wrapper asked for.
 
-    Returns:
-        `None` for the plain form, or the registry's address and the token for the form that
-        takes a store.
+    Args:
+        caller: `call_for_list` or `call_for_text`.
+        name: the name of the plain C function.
+        provider: the provider of the registry.
+        names: the profile, package and version arguments.
+        store: the store to use; given with `registry_host` and `token`.
+        registry_host: the URL of the registry.
+        token: the bearer token for the registry.
 
     Raises:
         ValueError: only some of `store`, `registry_host` and `token` were given.
     """
     given = [value is not None for value in (store, registry_host, token)]
     if not any(given):
-        return None
+        return caller(name, int(provider), *names)
     if not all(given):
         raise ValueError(
             "`store`, `registry_host` and `token` go together: give all three or none"
         )
-    return encode(registry_host, "registry_host"), encode(token, "token")
+    return caller(
+        f"{name}_core",
+        store.handle,
+        int(provider),
+        *names,
+        encode(registry_host, "registry_host"),
+        encode(token, "token"),
+    )
 
 
 def list_remote_packages(
@@ -180,12 +213,15 @@ def list_remote_packages(
         registry_host: the URL of the registry.
         token: the bearer token for the registry.
     """
-    registry = _registry(store, registry_host, token)
-    profile = encode(profile_name, "profile_name")
-    if registry is None:
-        return call_for_list("kpm_blocking_list_remote_packages", int(provider), profile)
-    return call_for_list(
-        "kpm_blocking_list_remote_packages_core", store.handle, int(provider), profile, *registry
+    names = (encode(profile_name, "profile_name"),)
+    return call_registry(
+        call_for_list,
+        "kpm_blocking_list_remote_packages",
+        provider,
+        names,
+        store,
+        registry_host,
+        token,
     )
 
 
@@ -208,12 +244,15 @@ def list_remote_versions(
         registry_host: the URL of the registry.
         token: the bearer token for the registry.
     """
-    registry = _registry(store, registry_host, token)
     names = (encode(profile_name, "profile_name"), encode(package, "package"))
-    if registry is None:
-        return call_for_list("kpm_blocking_list_remote_versions", int(provider), *names)
-    return call_for_list(
-        "kpm_blocking_list_remote_versions_core", store.handle, int(provider), *names, *registry
+    return call_registry(
+        call_for_list,
+        "kpm_blocking_list_remote_versions",
+        provider,
+        names,
+        store,
+        registry_host,
+        token,
     )
 
 
@@ -243,17 +282,20 @@ def pull_version(
     Returns:
         The path of the binary.
     """
-    registry = _registry(store, registry_host, token)
     names = (
         encode(profile_name, "profile_name"),
         encode(package, "package"),
         encode(version, "version"),
     )
-    if registry is None:
-        return Path(call_for_text("kpm_blocking_pull_version", int(provider), *names))
     return Path(
-        call_for_text(
-            "kpm_blocking_pull_version_core", store.handle, int(provider), *names, *registry
+        call_registry(
+            call_for_text,
+            "kpm_blocking_pull_version",
+            provider,
+            names,
+            store,
+            registry_host,
+            token,
         )
     )
 
@@ -280,12 +322,15 @@ def pull_latest(
     Returns:
         The path of the binary.
     """
-    registry = _registry(store, registry_host, token)
     names = (encode(profile_name, "profile_name"), encode(package, "package"))
-    if registry is None:
-        return Path(call_for_text("kpm_blocking_pull_latest", int(provider), *names))
     return Path(
-        call_for_text(
-            "kpm_blocking_pull_latest_core", store.handle, int(provider), *names, *registry
+        call_registry(
+            call_for_text,
+            "kpm_blocking_pull_latest",
+            provider,
+            names,
+            store,
+            registry_host,
+            token,
         )
     )

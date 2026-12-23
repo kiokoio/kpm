@@ -108,6 +108,25 @@ const output = execFileSync(kpm.yieldPath('my-tool'), ['--version'], { encoding:
 console.log(output);
 ```
 
+## Bundles
+
+A [bundle](../getting-started/bundles.md) is a directory of files kept as one package. Pulling one gives its directory, and the other functions take the name of the file you want:
+
+```js
+const fs = require('node:fs');
+const kpm = require('@kiokoio/kpm');
+
+const directory = kpm.pullLatestBundle('my-files');
+console.log('pulled to', directory);
+
+const notes = kpm.yieldBundlePath('my-files', 'notes.txt');
+console.log(fs.readFileSync(notes, 'utf8'));
+
+process.exitCode = kpm.runBundleInheritedStdio('my-files', 'linux/convert', ['--help']);
+```
+
+When more than one file in the bundle has the name, the error lists their paths. Ask again with one of them, such as `linux/convert`. The names and paths are the ones in the `manifest.json` at the top of the directory.
+
 ## Errors
 
 A failed call throws a subclass of `kpm.KpmError`. The message is the same text the `kpm` command prints, so [When Something Goes Wrong](../reference/troubleshooting.md) applies.
@@ -132,19 +151,19 @@ try {
 
 | Error | Means |
 |---|---|
-| `NotFoundError` | the profile, package, version or binary is not there |
-| `InvalidArgumentError` | a name is not valid |
+| `NotFoundError` | the profile, package, version, binary or file of a bundle is not there |
+| `InvalidArgumentError` | a name is not valid, or more than one file of a bundle has it |
 | `CredentialsError` | you are not signed in |
 | `RequestError` | the registry could not be reached, or refused the request |
 | `ChecksumError` | a download does not match its checksum |
-| `UnsupportedError` | there is no build for this machine, or nothing to pull |
+| `UnsupportedError` | there is no build for this machine, nothing to pull, or a pulled bundle is missing files |
 | `StoreError` | the local store could not be read or written |
 
 A binary that runs and exits with a failure is not an error: `runInheritedStdio` returns its exit code.
 
 ## A store of your own
 
-Every function takes an options object last. Give `store` in it to keep binaries and profiles in a directory of your choosing, leaving the default store alone. This is how to try the wrapper, or test code that uses it, without touching anything real.
+Every function takes an options object last. Give `store` in it to keep binaries, bundles and profiles in a directory of your choosing, leaving the default store alone. This is how to try the wrapper, or test code that uses it, without touching anything real.
 
 This example needs no login and no registry. It puts a stand-in binary in a temporary store and runs it:
 
@@ -208,5 +227,13 @@ The functions that talk to a registry take `registryHost` and `token` together w
 | `runInheritedStdio(package, args, { version })` | runs a binary and waits for it | `kpm bin run` |
 | `deletePackage(package, version)` | removes a version | `kpm bin delete` |
 | `createPackage(package, version)` | makes the directory of a version | `kpm bin create` |
+| `pullLatestBundle(package)` | pulls the newest version of a bundle | `kpm bundle pull-latest` |
+| `pullBundleVersion(package, version)` | pulls one version of a bundle | `kpm bundle pull-version` |
+| `listLocalBundles()` | names the bundles in the store | `kpm bundle list-local` |
+| `listLocalBundleVersions(package)` | names the local versions of a bundle | `kpm bundle list-versions-local` |
+| `yieldBundlePath(package, file, { version })` | gives the path of a file of a bundle | `kpm bundle yield-path` |
+| `runBundleInheritedStdio(package, file, args, { version })` | runs a file of a bundle and waits for it | `kpm bundle run` |
+| `deleteBundle(package, version)` | removes a version of a bundle | `kpm bundle delete` |
+| `createBundle(package, version)` | makes the directory of a version of a bundle | `kpm bundle create` |
 
 The registry functions also take `profileName` in their options to use a profile that is not the selected one. The types in `index.d.ts` describe every option.

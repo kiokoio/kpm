@@ -46,6 +46,22 @@ function addBinary(directory, version, contents = version) {
   return binary;
 }
 
+/**
+ * Puts a version of the bundle `tools` in a store's directory. Two of its files have the name
+ * `convert`.
+ */
+function addBundle(directory, version, contents = version) {
+  const bundle = path.join(directory, 'bundle', 'tools', version);
+  const files = ['a/convert', 'b/convert', 'docs/notes.txt'];
+  for (const file of files) {
+    fs.mkdirSync(path.join(bundle, path.dirname(file)), { recursive: true });
+    fs.writeFileSync(path.join(bundle, file), contents, { mode: 0o755 });
+  }
+  const manifest = { files: files.map((file) => ({ name: path.basename(file), path: file })) };
+  fs.writeFileSync(path.join(bundle, 'manifest.json'), JSON.stringify(manifest));
+  return bundle;
+}
+
 // the stand-in registry: answers each request with the next body, and prints what it was
 // asked. It runs in a process of its own because the calls under test hold up this one.
 const SERVER = `
@@ -94,4 +110,4 @@ function serve(t, bodies) {
   });
 }
 
-module.exports = { EXE_SUFFIX, addBinary, addProfile, kpm, serve, tempStore };
+module.exports = { EXE_SUFFIX, addBinary, addBundle, addProfile, kpm, serve, tempStore };

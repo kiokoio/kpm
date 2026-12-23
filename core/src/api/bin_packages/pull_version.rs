@@ -10,14 +10,14 @@ use crate::{
     auth::google::get_google_token,
     local_store::dirs::PackageManagerStore,
     models::{
-        binary::{BinaryExtension, BinaryMeta},
+        binary::{BinaryExtension, BinaryMeta, strip_extension},
         error::RegistryError,
         os::OperatingSystem,
         profile::{Profile, Provider},
     },
     pull::google::{
         checks::verify_download,
-        pull::{download_binary, download_file},
+        package_types::pull_bin::{download_binary, download_file},
         request_meta::{REGISTRY_HOST, base_url_at},
     },
 };
@@ -100,49 +100,78 @@ pub async fn pull_version_core(
     let file_name: String = (&meta).into();
     let version_dir = create_package_core(store, package, version)?;
 
-    let archive = version_dir.join(&file_name);
-    let fetched: Result<(), RegistryError> = async {
-        match profile {
-            Profile::Google {
-                project,
-                location,
-                repository,
-            } => {
-                let base = base_url_at(registry_host, &project, &location, &repository);
-                download_binary(
-                    &base,
-                    package,
-                    version,
-                    &file_name,
-                    token,
-                    &version_dir,
-                    download_file,
-                )
-                .await?;
-                // nothing is unpacked until the archive is known to be the one published
-                verify_download(
-                    &base,
-                    package,
-                    version,
-                    &file_name,
-                    token,
-                    &archive,
-                    download_file,
-                )
-                .await?;
-            }
-        }
-        unpack_archive_core(&archive, meta.package_extension, &version_dir)?;
-        std::fs::remove_file(&archive)?;
-        Ok(())
-    }
+    let fetched = fetch_archive_core(
+        &profile,
+        package,
+        version,
+        &file_name,
+        &version_dir,
+        registry_host,
+        token,
+    )
     .await;
-
     if let Err(error) = fetched {
         let _ = delete_package_core(store, package, version);
         return Err(error);
     }
     Ok(yield_path_core(store, package, Some(version))?)
+}
+
+/// Downloads an archive of a package into a directory, checks it against the checksum published
+/// beside it, unpacks it there, and removes it. A failure can leave files in the directory.
+///
+/// # Arguments
+/// * `profile` - the profile of the repository the package is in
+/// * `package` - the name of the package
+/// * `version` - the version of the package
+/// * `file_name` - the name of the archive on the registry
+/// * `destination` - the directory to unpack into, which has to exist
+/// * `registry_host` - the URL of the registry
+/// * `token` - the bearer token for the registry
+pub async fn fetch_archive_core(
+    profile: &Profile,
+    package: &str,
+    version: &str,
+    file_name: &str,
+    destination: &PathBuf,
+    registry_host: &str,
+    token: &str,
+) -> Result<(), RegistryError> {
+    let (_, extension) = strip_extension(file_name)?;
+    let archive = destination.join(file_name);
+    match profile {
+        Profile::Google {
+            project,
+            location,
+            repository,
+        } => {
+            let base = base_url_at(registry_host, project, location, repository);
+            download_binary(
+                &base,
+                package,
+                version,
+                file_name,
+                token,
+                destination,
+                download_file,
+            )
+            .await?;
+            // nothing is unpacked until the archive is known to be the one published
+            verify_download(
+                &base,
+                package,
+                version,
+                file_name,
+                token,
+                &archive,
+                download_file,
+            )
+            .await?;
+        }
+    }
+    unpack_archive_core(&archive, extension, destination)?;
+    std::fs::remove_file(&archive)?;
+    Ok(())
 }
 
 /// Unpacks an archive into a directory.
