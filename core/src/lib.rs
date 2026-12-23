@@ -12,6 +12,7 @@ mod auth;
 pub mod local_store;
 pub mod models;
 mod pull;
+mod push;
 
 #[cfg(test)]
 mod test_utils;

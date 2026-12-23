@@ -15,7 +15,7 @@ kpm uses the first of these that applies:
 
 The credentials file is the one `GOOGLE_APPLICATION_CREDENTIALS` names, or the default one `gcloud` writes. Which of 2 and 3 it is depends on the `type` inside it.
 
-Whichever source is used, the identity behind it needs permission to read the repository; the Artifact Registry Reader role is enough.
+Whichever source is used, the identity behind it needs permission to read the repository; the Artifact Registry Reader role is enough. To [push](../getting-started/push.md), it needs Artifact Registry Writer.
 
 ## On Google Cloud
 

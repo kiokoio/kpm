@@ -793,7 +793,7 @@ dependencies = [
 
 [[package]]
 name = "kpm-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "flate2",
  "reqwest",
@@ -806,7 +806,7 @@ dependencies = [
 
 [[package]]
 name = "kpm-lib"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "kpm-core",
 ]

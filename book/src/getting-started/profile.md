@@ -1,6 +1,6 @@
 # Create a Profile
 
-A profile tells kpm where binaries come from. For Google Artifact Registry that is three things: the project, the location, and the repository.
+A profile tells kpm where binaries and bundles come from. For Google Artifact Registry that is three things: the project, the location, and the repository.
 
 ## Find the three values
 

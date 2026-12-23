@@ -83,5 +83,5 @@ fn test_the_header_and_the_library_agree_on_the_statuses() {
         );
         checked += 1;
     }
-    assert_eq!(checked, 9);
+    assert_eq!(checked, 10);
 }

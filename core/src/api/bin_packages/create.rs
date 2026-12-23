@@ -26,7 +26,23 @@ pub fn create_package_core(
     package: &str,
     version: &str,
 ) -> PathResult {
-    store.package_path(PathType::Bins, package, version)
+    create_package_of_type_core(store, PathType::Bins, package, version)
+}
+
+/// Creates the directory of a version of a package of one kind in a store.
+///
+/// # Arguments
+/// * `store` - the store to create the directory in
+/// * `path_type` - the kind of package it is
+/// * `package` - the name of the package
+/// * `version` - the version of the package
+pub fn create_package_of_type_core(
+    store: &PackageManagerStore,
+    path_type: PathType,
+    package: &str,
+    version: &str,
+) -> PathResult {
+    store.package_path(path_type, package, version)
 }
 
 // MARK:- Tests

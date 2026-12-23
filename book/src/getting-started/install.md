@@ -47,7 +47,7 @@ $ cd kpm
 $ scripts/local_install.sh
 ```
 
-This builds kpm and installs it to `~/.cargo/bin`, the same place `cargo install` uses.
+This builds kpm and installs it to `~/.local/bin`, the same place the install script uses, so it replaces a released kpm.
 
 ## Check it worked
 

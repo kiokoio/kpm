@@ -1,6 +1,6 @@
 [book]
 title = "kpm"
-description = "A package manager for binaries: pull versioned binaries from a registry, keep them side by side, and run them"
+description = "A package manager for binaries and bundles of files: pull versions from a registry, keep them side by side, and run them"
 authors = ["Kioko"]
 language = "en"
 src = "src"

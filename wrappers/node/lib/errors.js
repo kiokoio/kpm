@@ -17,7 +17,7 @@ class KpmError extends Error {
 
 /** An argument was not a valid name, or not one of the values allowed. */
 class InvalidArgumentError extends KpmError {}
-/** The profile, package, version or binary asked for is not there. */
+/** The profile, package, version, binary or file of a bundle asked for is not there. */
 class NotFoundError extends KpmError {}
 /** The local store could not be read or written, or the binary could not be started. */
 class StoreError extends KpmError {}
@@ -27,8 +27,13 @@ class CredentialsError extends KpmError {}
 class RequestError extends KpmError {}
 /** A download does not match its checksum, or the checksum could not be read. */
 class ChecksumError extends KpmError {}
-/** This machine is not a supported target, or the registry holds nothing to give. */
+/**
+ * This machine is not a supported target, or the registry holds nothing to give, or a pulled
+ * bundle does not hold the files its manifest lists, or what is being pushed cannot be packed.
+ */
 class UnsupportedError extends KpmError {}
+/** What is being pushed is already on the registry, where a version never changes. */
+class AlreadyExistsError extends KpmError {}
 
 /** The kpm C library could not be found or loaded. */
 class LibraryNotFoundError extends Error {
@@ -47,6 +52,7 @@ const byStatus = {
   5: RequestError,
   6: ChecksumError,
   7: UnsupportedError,
+  8: AlreadyExistsError,
 };
 
 module.exports = {
@@ -60,6 +66,7 @@ module.exports = {
     RequestError,
     ChecksumError,
     UnsupportedError,
+    AlreadyExistsError,
     LibraryNotFoundError,
   },
 };

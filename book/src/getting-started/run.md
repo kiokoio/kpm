@@ -59,3 +59,5 @@ When you delete the last version of a package, the package's directory goes with
 ## Check it worked
 
 If `kpm bin run my-tool --help` printed your tool's help, everything is working: kpm is installed, you are signed in, your profile points at the right repository, and the binary pulled and ran.
+
+Next: [use a bundle](bundles.md), if your repository holds directories of files as well as binaries.

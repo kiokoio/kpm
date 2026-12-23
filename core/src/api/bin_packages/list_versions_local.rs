@@ -26,7 +26,22 @@ pub fn list_local_versions_core(
     store: &PackageManagerStore,
     package: &str,
 ) -> Result<Vec<String>, Error> {
-    match directory_names_core(&package_dir_core(store, package)?) {
+    list_local_versions_of_type_core(store, PathType::Bins, package)
+}
+
+/// Lists the versions of a package of one kind in a store, in alphabetical order. A package
+/// that is not in the store is an error.
+///
+/// # Arguments
+/// * `store` - the store the package is in
+/// * `path_type` - the kind of package it is
+/// * `package` - the name of the package
+pub fn list_local_versions_of_type_core(
+    store: &PackageManagerStore,
+    path_type: PathType,
+    package: &str,
+) -> Result<Vec<String>, Error> {
+    match directory_names_core(&package_dir_core(store, path_type, package)?) {
         Err(error) if error.kind() == ErrorKind::NotFound => Err(Error::new(
             ErrorKind::NotFound,
             format!("there is no local package named `{package}`"),
@@ -39,13 +54,15 @@ pub fn list_local_versions_core(
 ///
 /// # Arguments
 /// * `store` - the store the package is in
+/// * `path_type` - the kind of package it is
 /// * `package` - the name of the package
-pub fn package_dir_core(store: &PackageManagerStore, package: &str) -> PathResult {
+pub fn package_dir_core(
+    store: &PackageManagerStore,
+    path_type: PathType,
+    package: &str,
+) -> PathResult {
     check_directory_name(package)?;
-    Ok(store
-        .base_path
-        .join(PathType::Bins.dir_name())
-        .join(package))
+    Ok(store.base_path.join(path_type.dir_name()).join(package))
 }
 
 // MARK:- Tests

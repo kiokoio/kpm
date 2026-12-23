@@ -99,6 +99,36 @@ result = subprocess.run(
 print(result.stdout)
 ```
 
+## Bundles
+
+A [bundle](../getting-started/bundles.md) is a directory of files kept as one package. Pulling one gives its directory, and the other functions take the name of the file you want:
+
+```python
+directory = kpm.pull_latest_bundle("my-files")
+print("pulled to", directory)
+
+notes = kpm.yield_bundle_path("my-files", "notes.txt")
+print(notes.read_text())
+
+exit_code = kpm.run_bundle_inherited_stdio("my-files", "linux/convert", ["--help"])
+```
+
+When more than one file in the bundle has the name, the error lists their paths. Ask again with one of them, such as `linux/convert`. The names and paths are the ones in the `manifest.json` at the top of the directory.
+
+## Push
+
+[Pushing](../getting-started/push.md) puts a binary or a directory on the registry for others to pull. It needs the Artifact Registry Writer role.
+
+```python
+kpm.push_version("my-tool", "v0.1.2", "target/release/my-tool")
+kpm.push_version(
+    "my-tool", "v0.1.2", "build/my-tool-linux", target="x86_64-unknown-linux-gnu"
+)
+kpm.push_bundle_version("my-files", "v0.1.0", "path/to/my-files")
+```
+
+Without `target=`, the binary is taken to be built for the machine you are on. A version already on the registry is never replaced: pushing it again raises `AlreadyExistsError`.
+
 ## Errors
 
 A failed call raises a subclass of `kpm.KpmError`. The message is the same text the `kpm` command prints, so [When Something Goes Wrong](../reference/troubleshooting.md) applies.
@@ -118,19 +148,20 @@ except kpm.KpmError as error:
 
 | Error | Means |
 |---|---|
-| `NotFoundError` | the profile, package, version or binary is not there |
-| `InvalidArgumentError` | a name is not valid |
+| `NotFoundError` | the profile, package, version, binary or file of a bundle is not there |
+| `InvalidArgumentError` | a name is not valid, or more than one file of a bundle has it |
 | `CredentialsError` | you are not signed in |
 | `RequestError` | the registry could not be reached, or refused the request |
 | `ChecksumError` | a download does not match its checksum |
-| `UnsupportedError` | there is no build for this machine, or nothing to pull |
+| `UnsupportedError` | there is no build for this machine, nothing to pull, a pulled bundle is missing files, or what is being pushed cannot be packed |
+| `AlreadyExistsError` | the version being pushed is already on the registry |
 | `StoreError` | the local store could not be read or written |
 
 A binary that runs and exits with a failure is not an error: `run_inherited_stdio` returns its exit code.
 
 ## A store of your own
 
-Every function takes `store=`. Give it a `kpm.Store` to keep binaries and profiles in a directory of your choosing, leaving the default store alone. This is how to try the wrapper, or test code that uses it, without touching anything real.
+Every function takes `store=`. Give it a `kpm.Store` to keep binaries, bundles and profiles in a directory of your choosing, leaving the default store alone. This is how to try the wrapper, or test code that uses it, without touching anything real.
 
 This example needs no login and no registry. It puts a stand-in binary in a temporary store and runs it:
 
@@ -179,11 +210,21 @@ The functions that talk to a registry take `registry_host=` and `token=` togethe
 | `list_remote_versions(package)` | names the versions of a package | `kpm bin list-versions-remote` |
 | `pull_latest(package)` | pulls the newest version | `kpm bin pull-latest` |
 | `pull_version(package, version)` | pulls one version | `kpm bin pull-version` |
+| `push_version(package, version, binary, target=None)` | pushes a binary | `kpm bin push` |
 | `list_local_packages()` | names the packages in the store | `kpm bin list-local` |
 | `list_local_versions(package)` | names the local versions of a package | `kpm bin list-versions-local` |
 | `yield_path(package, version=None)` | gives the path of a binary | `kpm bin yield-path` |
 | `run_inherited_stdio(package, args=(), version=None)` | runs a binary and waits for it | `kpm bin run` |
 | `delete_package(package, version)` | removes a version | `kpm bin delete` |
 | `create_package(package, version)` | makes the directory of a version | `kpm bin create` |
+| `pull_latest_bundle(package)` | pulls the newest version of a bundle | `kpm bundle pull-latest` |
+| `pull_bundle_version(package, version)` | pulls one version of a bundle | `kpm bundle pull-version` |
+| `push_bundle_version(package, version, directory)` | pushes a directory as a version of a bundle | `kpm bundle push` |
+| `list_local_bundles()` | names the bundles in the store | `kpm bundle list-local` |
+| `list_local_bundle_versions(package)` | names the local versions of a bundle | `kpm bundle list-versions-local` |
+| `yield_bundle_path(package, file_name, version=None)` | gives the path of a file of a bundle | `kpm bundle yield-path` |
+| `run_bundle_inherited_stdio(package, file_name, args=(), version=None)` | runs a file of a bundle and waits for it | `kpm bundle run` |
+| `delete_bundle(package, version)` | removes a version of a bundle | `kpm bundle delete` |
+| `create_bundle(package, version)` | makes the directory of a version of a bundle | `kpm bundle create` |
 
 The registry functions also take `profile_name=` to use a profile that is not the selected one. Every function has a docstring: `help(kpm.pull_version)`.

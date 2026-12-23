@@ -2,9 +2,13 @@
 //!
 //! The binary is the file named after its package (with `.exe` on Windows) inside
 //! `bin/<package>/<version>` under the store's root.
-use super::list_versions_local::{list_local_versions_core, package_dir_core};
+use super::list_versions_local::{list_local_versions_of_type_core, package_dir_core};
 use crate::{
-    local_store::{PathResult, dirs::PackageManagerStore, paths::check_directory_name},
+    local_store::{
+        PathResult,
+        dirs::PackageManagerStore,
+        paths::{PathType, check_directory_name},
+    },
     models::version::latest_version,
 };
 use std::env::consts::EXE_SUFFIX;
@@ -34,7 +38,32 @@ pub fn yield_path_core(
     package: &str,
     version: Option<&str>,
 ) -> PathResult {
-    let versions = list_local_versions_core(store, package)?;
+    let version_dir = version_dir_of_type_core(store, PathType::Bins, package, version)?;
+    let binary_name = format!("{package}{EXE_SUFFIX}");
+    find_file_core(&version_dir, &binary_name)?.ok_or_else(|| {
+        let version = version_dir.file_name().unwrap_or_default().display();
+        Error::new(
+            ErrorKind::NotFound,
+            format!("version `{version}` of the local package `{package}` has no `{binary_name}`"),
+        )
+    })
+}
+
+/// Gives the directory of a version of a package of one kind in a store. The version has to be
+/// in the store: listing the package's versions gives the error when the package is not.
+///
+/// # Arguments
+/// * `store` - the store the package is in
+/// * `path_type` - the kind of package it is
+/// * `package` - the name of the package
+/// * `version` - the version to give the directory of, or `None` for the latest local version
+pub fn version_dir_of_type_core(
+    store: &PackageManagerStore,
+    path_type: PathType,
+    package: &str,
+    version: Option<&str>,
+) -> PathResult {
+    let versions = list_local_versions_of_type_core(store, path_type, package)?;
     let version = match version {
         Some(version) => {
             check_directory_name(version)?;
@@ -53,15 +82,7 @@ pub fn yield_path_core(
             )
         })?,
     };
-
-    let version_dir = package_dir_core(store, package)?.join(version);
-    let binary_name = format!("{package}{EXE_SUFFIX}");
-    find_file_core(&version_dir, &binary_name)?.ok_or_else(|| {
-        Error::new(
-            ErrorKind::NotFound,
-            format!("version `{version}` of the local package `{package}` has no `{binary_name}`"),
-        )
-    })
+    Ok(package_dir_core(store, path_type, package)?.join(version))
 }
 
 /// Looks for a file by name in a directory and the directories inside it. A file directly in a

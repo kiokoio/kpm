@@ -11,7 +11,7 @@
  * the real registry and the user's login, so a test can point them at a stand-in server.
  */
 
-const { call, callForList, callForText, check, library, requiredText, text } = require('./library');
+const { call, callForList, callForText, requiredText, text } = require('./library');
 const { providerOf } = require('./profiles');
 const { storeHandle } = require('./store');
 
@@ -103,22 +103,30 @@ function yieldPath(packageName, options = {}) {
  * @throws {NotFoundError} the package, the version or its binary is not in the store
  */
 function runInheritedStdio(packageName, args = [], options = {}) {
+  const names = [requiredText(packageName, 'packageName'), text(options.version, 'version')];
+  return runAndWait('kpm_run_inherited_stdio', names, args, options);
+}
+
+/**
+ * Calls a function that runs something with this process's input and output.
+ *
+ * @param {string} name the name of the plain C function
+ * @param {(string | null)[]} names the arguments saying what to run
+ * @param {string[]} args the arguments to give what is run
+ * @param {object} options the options the caller of the wrapper gave
+ * @returns {number} the exit code, or -1 when it was stopped by a signal
+ */
+function runAndWait(name, names, args, options) {
   if (!Array.isArray(args)) {
     // a lone string would otherwise be mistaken for the options
     throw new TypeError('`args` has to be an array of strings');
   }
   const values = args.map((value, index) => requiredText(value, `args[${index}]`));
   const exitCode = [-1];
-  const rest = [
-    requiredText(packageName, 'packageName'),
-    text(options.version, 'version'),
-    values.length === 0 ? null : values,
-    values.length,
-    exitCode,
-  ];
+  const rest = [...names, values.length === 0 ? null : values, values.length, exitCode];
   const store = storeHandle(options);
-  if (store === null) check(library().kpm_run_inherited_stdio(...rest));
-  else check(library().kpm_run_inherited_stdio_core(store, ...rest));
+  if (store === null) call(name, ...rest);
+  else call(`${name}_core`, store, ...rest);
   return exitCode[0];
 }
 
@@ -147,10 +155,10 @@ function registryOf(options) {
 /**
  * Calls a registry function in whichever form the options ask for.
  *
- * @param {Function} caller callForList or callForText
+ * @param {Function} caller call, callForList or callForText
  * @param {string} name the name of the plain C function
  * @param {object} options the options the caller of the wrapper gave
- * @param {(string | null)[]} names the profile, package and version arguments
+ * @param {(string | null)[]} names the arguments between the provider and the registry's address
  */
 function callRegistry(caller, name, options, names) {
   const registry = registryOf(options);
@@ -219,7 +227,34 @@ function pullLatest(packageName, options = {}) {
   ]);
 }
 
+/**
+ * Pushes a binary as a version of a package, and waits until the registry has it. A version
+ * holds one binary for each target, so push once for each. One already on the registry is never
+ * replaced.
+ *
+ * @param {string} packageName the name of the package
+ * @param {string} version the version to push
+ * @param {string} binary the path of the binary, whose file name does not have to be the package's
+ * @param {object} [options] as for listRemotePackages, and `target`, the machine the binary was
+ *   built for, such as `x86_64-unknown-linux-gnu`; without it this machine's own is used
+ * @throws {AlreadyExistsError} the version is already on the registry
+ * @throws {NotFoundError} there is no profile to use, or no binary at the path
+ * @throws {UnsupportedError} the target is Windows, whose archives cannot be packed yet
+ */
+function pushVersion(packageName, version, binary, options = {}) {
+  callRegistry(call, 'kpm_blocking_push_version', options, [
+    text(options.profileName, 'profileName'),
+    requiredText(packageName, 'packageName'),
+    requiredText(version, 'version'),
+    text(options.target, 'target'),
+    requiredText(binary, 'binary'),
+  ]);
+}
+
 module.exports = {
+  // shared with bundles, and not given out by index.js
+  callRegistry,
+  runAndWait,
   createPackage,
   deletePackage,
   listLocalPackages,
@@ -228,6 +263,7 @@ module.exports = {
   listRemoteVersions,
   pullLatest,
   pullVersion,
+  pushVersion,
   runInheritedStdio,
   yieldPath,
 };

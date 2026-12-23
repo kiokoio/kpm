@@ -1,4 +1,4 @@
 pub mod checks;
 pub mod list;
-pub mod pull;
+pub mod package_types;
 pub mod request_meta;

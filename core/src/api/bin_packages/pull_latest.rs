@@ -64,22 +64,46 @@ pub async fn pull_latest_core(
     registry_host: &str,
     token: &str,
 ) -> Result<PathBuf, RegistryError> {
+    let latest =
+        latest_remote_version_core(store, provider, profile_name, package, registry_host, token)
+            .await?;
+    pull_version_core(
+        store,
+        provider,
+        profile_name,
+        package,
+        &latest,
+        registry_host,
+        token,
+    )
+    .await
+}
+
+/// Gives the latest version of a package on the registry, whatever kind of package it is. A
+/// package with no versions is an error.
+///
+/// # Arguments
+/// * `store` - the store the profile is in
+/// * `provider` - the provider of the registry
+/// * `profile_name` - the name of the profile, or `None` for the provider's selected profile
+/// * `package` - the name of the package
+/// * `registry_host` - the URL of the registry
+/// * `token` - the bearer token for the registry
+pub async fn latest_remote_version_core(
+    store: &PackageManagerStore,
+    provider: Provider,
+    profile_name: Option<&str>,
+    package: &str,
+    registry_host: &str,
+    token: &str,
+) -> Result<String, RegistryError> {
     let versions =
         list_remote_versions_core(store, provider, profile_name, package, registry_host, token)
             .await?;
     let latest = latest_version(&versions).ok_or_else(|| {
         ModelError::Binary(format!("the registry has no versions of `{package}`"))
     })?;
-    pull_version_core(
-        store,
-        provider,
-        profile_name,
-        package,
-        latest,
-        registry_host,
-        token,
-    )
-    .await
+    Ok(latest.clone())
 }
 
 /// Blocks on [`pull_latest`] instead of awaiting it, for a caller that has no async runtime of its

@@ -25,6 +25,20 @@ print("pulled to", binary)
 exit_code = kpm.run_inherited_stdio("my-tool", ["--help"])
 ```
 
+A bundle is a directory of files kept as one package, and has functions of its own:
+
+```python
+kpm.pull_latest_bundle("my-files")
+print(kpm.yield_bundle_path("my-files", "notes.txt"))
+```
+
+Both can be pushed to the registry too:
+
+```python
+kpm.push_version("my-tool", "v0.1.2", "target/release/my-tool")
+kpm.push_bundle_version("my-files", "v0.1.0", "path/to/my-files")
+```
+
 Every function takes `store=` to work in a store of your own, which is how the tests avoid touching the real one:
 
 ```python

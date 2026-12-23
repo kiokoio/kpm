@@ -20,7 +20,7 @@ class InvalidArgumentError(KpmError):
 
 
 class NotFoundError(KpmError):
-    """The profile, package, version or binary asked for is not there."""
+    """The profile, package, version, binary or file of a bundle asked for is not there."""
 
 
 class StoreError(KpmError):
@@ -40,7 +40,13 @@ class ChecksumError(KpmError):
 
 
 class UnsupportedError(KpmError):
-    """This machine is not a supported target, or the registry holds nothing to give."""
+    """This machine is not a supported target, or the registry holds nothing to give, or a
+    pulled bundle does not hold the files its manifest lists, or what is being pushed
+    cannot be packed."""
+
+
+class AlreadyExistsError(KpmError):
+    """What is being pushed is already on the registry, where a version never changes."""
 
 
 class LibraryNotFoundError(OSError):
@@ -56,4 +62,5 @@ ERRORS_BY_STATUS = {
     5: RequestError,
     6: ChecksumError,
     7: UnsupportedError,
+    8: AlreadyExistsError,
 }

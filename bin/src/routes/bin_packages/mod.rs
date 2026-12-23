@@ -8,6 +8,7 @@ pub mod list_versions_local;
 pub mod list_versions_remote;
 pub mod pull_latest;
 pub mod pull_version;
+pub mod push;
 pub mod run;
 pub mod yield_path;
 
@@ -30,6 +31,13 @@ pub async fn bin_route(cmd: BinCmd) -> CliResult {
             version,
             remote,
         } => pull_version::pull_version(package, version, remote).await,
+        BinCmd::Push {
+            package,
+            version,
+            binary,
+            target,
+            remote,
+        } => push::push(package, version, binary, target, remote).await,
         BinCmd::Run { version, command } => run::run(version, command),
         BinCmd::YieldPath { package, version } => yield_path::yield_path(package, version),
     }

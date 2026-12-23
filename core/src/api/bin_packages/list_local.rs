@@ -15,8 +15,20 @@ pub fn list_local_packages() -> Result<Vec<String>, Error> {
 /// # Arguments
 /// * `store` - the store to list the packages of
 pub fn list_local_packages_core(store: &PackageManagerStore) -> Result<Vec<String>, Error> {
-    let bins_dir = store.base_path.join(PathType::Bins.dir_name());
-    match directory_names_core(&bins_dir) {
+    list_local_packages_of_type_core(store, PathType::Bins)
+}
+
+/// Lists the names of the packages of one kind in a store, in alphabetical order. A store with
+/// no directory for that kind yet has no packages of it.
+///
+/// # Arguments
+/// * `store` - the store to list the packages of
+/// * `path_type` - the kind of package to list
+pub fn list_local_packages_of_type_core(
+    store: &PackageManagerStore,
+    path_type: PathType,
+) -> Result<Vec<String>, Error> {
+    match directory_names_core(&store.base_path.join(path_type.dir_name())) {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
         outcome => outcome,
     }

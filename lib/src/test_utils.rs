@@ -117,6 +117,34 @@ impl Drop for TestStore {
     }
 }
 
+/// Puts a version of the bundle `tools` in a store. Two of its files have the name `convert`,
+/// and the contents of every file are the version.
+///
+/// # Arguments
+/// * `store` - the store to put it in
+/// * `version` - the version of the bundle
+///
+/// # Returns
+/// The directory of the bundle.
+pub fn add_bundle(store: &TestStore, version: &str) -> PathBuf {
+    let directory = store.path.join("bundle/tools").join(version);
+    for (name, path) in [
+        ("a", "a/convert"),
+        ("b", "b/convert"),
+        ("docs", "docs/notes.txt"),
+    ] {
+        std::fs::create_dir_all(directory.join(name)).expect("should create");
+        std::fs::write(directory.join(path), version).expect("should write");
+    }
+    let manifest = r#"{"files": [
+        {"name": "convert", "path": "a/convert"},
+        {"name": "convert", "path": "b/convert"},
+        {"name": "notes.txt", "path": "docs/notes.txt"}
+    ]}"#;
+    std::fs::write(directory.join("manifest.json"), manifest).expect("should write");
+    directory
+}
+
 /// Stands in for a registry: answers one request per body given, in order, with that body as
 /// JSON, then stops.
 ///

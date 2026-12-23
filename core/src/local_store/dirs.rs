@@ -103,9 +103,10 @@ mod tests {
     use std::fs::remove_dir_all;
 
     /// Every path type beside the name of its directory in the store.
-    fn path_types() -> [(PathType, &'static str); 3] {
+    fn path_types() -> [(PathType, &'static str); 4] {
         [
             (PathType::Bins, "bin"),
+            (PathType::Bundles, "bundle"),
             (PathType::Libs, "lib"),
             (PathType::Profiles, "profiles"),
         ]

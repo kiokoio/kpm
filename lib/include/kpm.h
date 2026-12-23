@@ -48,7 +48,7 @@ extern "C" {
 #define KPM_OK 0
 /* An argument was NULL where it may not be, was not UTF-8, or was not a valid name. */
 #define KPM_ERROR_INVALID_ARGUMENT 1
-/* The profile, package, version or binary asked for is not there. */
+/* The profile, package, version, binary or file of a bundle asked for is not there. */
 #define KPM_ERROR_NOT_FOUND 2
 /* The local store could not be read or written, or the binary could not be started. */
 #define KPM_ERROR_IO 3
@@ -58,8 +58,13 @@ extern "C" {
 #define KPM_ERROR_REQUEST 5
 /* A download does not match its checksum, or the checksum could not be read. */
 #define KPM_ERROR_CHECKSUM 6
-/* This machine is not a supported target, or the registry holds nothing to give. */
+/*
+ * This machine is not a supported target, or the registry holds nothing to give, or a pulled
+ * bundle does not hold the files its manifest lists, or what is being pushed cannot be packed.
+ */
 #define KPM_ERROR_UNSUPPORTED 7
+/* What is being pushed is already on the registry, where a version never changes. */
+#define KPM_ERROR_ALREADY_EXISTS 8
 /* The library hit a bug. Nothing is known about how far the call got. */
 #define KPM_ERROR_PANIC 99
 
@@ -249,6 +254,120 @@ int32_t kpm_blocking_pull_latest_core(const KpmStore *store, uint32_t provider,
                                       const char *profile_name, const char *package,
                                       const char *registry_host, const char *token,
                                       char **out_path);
+
+/*
+ * Pushes a binary as a version of a package, and waits until the registry has it. target is
+ * the machine it was built for, such as "aarch64-apple-darwin" or "x86_64-unknown-linux-gnu",
+ * or NULL for this machine's own. The file at binary may have any name.
+ *
+ * A version holds one binary for each target, so push once for each. One already on the
+ * registry is never replaced: that is KPM_ERROR_ALREADY_EXISTS. Binaries for Windows cannot
+ * be pushed yet: those are KPM_ERROR_UNSUPPORTED.
+ */
+int32_t kpm_blocking_push_version(uint32_t provider, const char *profile_name,
+                                  const char *package, const char *version, const char *target,
+                                  const char *binary);
+int32_t kpm_blocking_push_version_core(const KpmStore *store, uint32_t provider,
+                                       const char *profile_name, const char *package,
+                                       const char *version, const char *target,
+                                       const char *binary, const char *registry_host,
+                                       const char *token);
+
+/* ---- Bundles in the local store ----------------------------------------------------- */
+
+/*
+ * A bundle is a directory of files kept as one package. The manifest.json at the top of it
+ * gives the name and the path of each file: {"files": [{"name": ..., "path": ...}]}. Bundles
+ * and binaries are kept apart, so one of each may have the same name.
+ *
+ * Where a function takes a file_name, it is the name of a file in the manifest, or its path
+ * there when more than one file has the name. A name more than one file has is
+ * KPM_ERROR_INVALID_ARGUMENT, with the paths to choose from in the message.
+ */
+
+/*
+ * Creates the directory of a version of a bundle and gives its path. A pull does this
+ * itself; this is for putting a bundle in the store by hand.
+ */
+int32_t kpm_create_bundle(const char *package, const char *version, char **out_path);
+int32_t kpm_create_bundle_core(const KpmStore *store, const char *package, const char *version,
+                               char **out_path);
+
+/* Deletes a version of a bundle. The bundle's directory goes with its last version. */
+int32_t kpm_delete_bundle(const char *package, const char *version);
+int32_t kpm_delete_bundle_core(const KpmStore *store, const char *package, const char *version);
+
+/* Lists the names of the bundles in the store, in alphabetical order. */
+int32_t kpm_list_local_bundles(KpmStringList *out_bundles);
+int32_t kpm_list_local_bundles_core(const KpmStore *store, KpmStringList *out_bundles);
+
+/* Lists the versions of a bundle in the store. */
+int32_t kpm_list_local_bundle_versions(const char *package, KpmStringList *out_versions);
+int32_t kpm_list_local_bundle_versions_core(const KpmStore *store, const char *package,
+                                            KpmStringList *out_versions);
+
+/* Gives the full path of a file of a bundle. version may be NULL for the latest local version. */
+int32_t kpm_yield_bundle_path(const char *package, const char *version, const char *file_name,
+                              char **out_path);
+int32_t kpm_yield_bundle_path_core(const KpmStore *store, const char *package,
+                                   const char *version, const char *file_name, char **out_path);
+
+/*
+ * Runs a file of a bundle, as kpm_run_inherited_stdio does a binary. The file has to be marked
+ * as executable in the bundle's archive.
+ */
+int32_t kpm_run_bundle_inherited_stdio(const char *package, const char *version,
+                                       const char *file_name, const char *const *args,
+                                       size_t args_len, int32_t *out_exit_code);
+int32_t kpm_run_bundle_inherited_stdio_core(const KpmStore *store, const char *package,
+                                            const char *version, const char *file_name,
+                                            const char *const *args, size_t args_len,
+                                            int32_t *out_exit_code);
+
+/* ---- Bundles on a registry ---------------------------------------------------------- */
+
+/*
+ * The registry does not say which packages are bundles, so kpm_blocking_list_remote_packages
+ * lists both kinds, and kpm_blocking_list_remote_versions gives the versions of either.
+ */
+
+/*
+ * Pulls one version of a bundle: downloads it, checks it against its published checksum,
+ * unpacks it, checks the files in its manifest are there, and gives the path of its
+ * directory. A version already in the store is not pulled again. A failed pull leaves nothing
+ * behind.
+ */
+int32_t kpm_blocking_pull_bundle_version(uint32_t provider, const char *profile_name,
+                                         const char *package, const char *version,
+                                         char **out_path);
+int32_t kpm_blocking_pull_bundle_version_core(const KpmStore *store, uint32_t provider,
+                                              const char *profile_name, const char *package,
+                                              const char *version, const char *registry_host,
+                                              const char *token, char **out_path);
+
+/* Pulls the latest version of a bundle, as kpm_blocking_pull_bundle_version does. */
+int32_t kpm_blocking_pull_latest_bundle(uint32_t provider, const char *profile_name,
+                                        const char *package, char **out_path);
+int32_t kpm_blocking_pull_latest_bundle_core(const KpmStore *store, uint32_t provider,
+                                             const char *profile_name, const char *package,
+                                             const char *registry_host, const char *token,
+                                             char **out_path);
+
+/*
+ * Pushes a directory as a version of a bundle, and waits until the registry has it. With a
+ * manifest.json at the top of the directory, only the files it lists are pushed. Without one,
+ * every file is, except those that are hidden or in a hidden directory, and the bundle is
+ * given a manifest listing them. The directory is not changed.
+ *
+ * A version already on the registry is never replaced: that is KPM_ERROR_ALREADY_EXISTS.
+ */
+int32_t kpm_blocking_push_bundle_version(uint32_t provider, const char *profile_name,
+                                         const char *package, const char *version,
+                                         const char *directory);
+int32_t kpm_blocking_push_bundle_version_core(const KpmStore *store, uint32_t provider,
+                                              const char *profile_name, const char *package,
+                                              const char *version, const char *directory,
+                                              const char *registry_host, const char *token);
 
 #ifdef __cplusplus
 }

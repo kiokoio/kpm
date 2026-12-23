@@ -2,17 +2,20 @@
 #
 # Builds the kpm binary from this checkout and installs it for the current user.
 #
-# The binary goes where cargo puts everything it installs: ~/.cargo/bin (or
-# $CARGO_HOME/bin), which is already on PATH for anyone who installed Rust with
-# rustup. Running the script again replaces the binary with a fresh build.
+# The binary goes where scripts/install.sh puts a released one, so there is only ever one
+# kpm: running either script replaces what the other installed.
 #
 # Usage:
 #   scripts/local_install.sh
-#   KPM_INSTALL_ROOT=/usr/local scripts/local_install.sh   # installs to /usr/local/bin
 #
-# To remove it again: cargo uninstall kpm (add --root <dir> if one was given here).
+# Environment:
+#   KPM_INSTALL_DIR   where the binary goes (default: ~/.local/bin)
+#
+# To remove it again, delete the binary.
 
 set -euo pipefail
+
+INSTALL_DIR="${KPM_INSTALL_DIR:-$HOME/.local/bin}"
 
 # the repository is found from where this script is, so it runs from any directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,25 +26,28 @@ if ! command -v cargo >/dev/null 2>&1; then
     exit 1
 fi
 
-if [ -n "${KPM_INSTALL_ROOT:-}" ]; then
-    BIN_DIR="$KPM_INSTALL_ROOT/bin"
-    ROOT_ARGS=(--root "$KPM_INSTALL_ROOT")
-else
-    BIN_DIR="${CARGO_HOME:-$HOME/.cargo}/bin"
-    ROOT_ARGS=()
-fi
+# --locked builds with the versions in Cargo.lock
+cargo build --release --locked -p kpm \
+    --manifest-path "$REPO_ROOT/Cargo.toml" --target-dir "$REPO_ROOT/target"
 
-# --locked builds with the versions in Cargo.lock, and --force replaces a kpm
-# that is already installed
-cargo install --path "$REPO_ROOT/bin" --locked --force ${ROOT_ARGS[@]+"${ROOT_ARGS[@]}"}
+mkdir -p "$INSTALL_DIR"
+# moved into place in one step, so a kpm that is running is never half replaced
+install -m 755 "$REPO_ROOT/target/release/kpm" "$INSTALL_DIR/.kpm.new"
+mv -f "$INSTALL_DIR/.kpm.new" "$INSTALL_DIR/kpm"
 
 echo
-echo "installed $("$BIN_DIR/kpm" --version) to $BIN_DIR/kpm"
+echo "installed $("$INSTALL_DIR/kpm" --version) to $INSTALL_DIR/kpm"
 
 case ":$PATH:" in
-    *":$BIN_DIR:"*) ;;
+    *":$INSTALL_DIR:"*) ;;
     *)
-        echo "note: $BIN_DIR is not on your PATH. Add it with:"
-        echo "  export PATH=\"$BIN_DIR:\$PATH\""
+        echo "note: $INSTALL_DIR is not on your PATH. Add it with:"
+        echo "  export PATH=\"$INSTALL_DIR:\$PATH\""
         ;;
 esac
+
+# a kpm somewhere else, such as one from `cargo install`, can be the one that runs
+FOUND="$(command -v kpm || true)"
+if [ -n "$FOUND" ] && ! [ "$FOUND" -ef "$INSTALL_DIR/kpm" ]; then
+    echo "note: \`kpm\` runs $FOUND, which comes first on your PATH; remove it to use this one"
+fi

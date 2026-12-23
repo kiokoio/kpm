@@ -6,6 +6,8 @@ use std::path::{Component, Path};
 pub enum PathType {
     /// The executables of packages.
     Bins,
+    /// The bundles of files of packages.
+    Bundles,
     /// The dynamic libraries of packages.
     Libs,
     /// The profiles of registries.
@@ -20,6 +22,7 @@ impl PathType {
     pub fn dir_name(&self) -> &'static str {
         match self {
             PathType::Bins => "bin",
+            PathType::Bundles => "bundle",
             PathType::Libs => "lib",
             PathType::Profiles => "profiles",
         }

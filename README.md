@@ -76,6 +76,8 @@ Everything after the package name goes to the binary untouched. Run `kpm --help`
   on a registry, and the selected profile is used when a command does not name one.
 - **Pulling** downloads the archive built for your machine, checks it against the SHA-256
   published beside it, and unpacks it. A download that does not match is thrown away.
+- **Pushing** does the reverse: `kpm bin push my-tool v0.1.2 path/to/my-tool` packs a binary
+  and publishes it with its checksum. A version already on the registry is never replaced.
 - **The local store** keeps each binary at `bin/<package>/<version>/`, so versions never
   overwrite each other. Commands that take an optional version use the latest when it is
   left out.

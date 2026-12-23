@@ -1,7 +1,8 @@
 //! CLI interface for the binary commands.
-use crate::args::RemoteArgs;
+use crate::args::{RemoteArgs, TargetArg};
 use clap::Subcommand;
 use std::ffi::OsString;
+use std::path::PathBuf;
 
 #[derive(Subcommand, Debug)]
 pub enum BinCmd {
@@ -99,6 +100,33 @@ kpm bin pull-version kioko-compiler v0.1.2 --profile test"
         package: String,
         #[arg(help = "The version to pull.")]
         version: String,
+        #[command(flatten)]
+        remote: RemoteArgs,
+    },
+    #[command(
+        about = "Push a binary as a version of a package.",
+        long_about = "Push a binary to a profile's registry repository as a version of a package.\n\n\
+The file can have any name; it is pushed under the package's. A version holds one binary for\n\
+each target, so push once for each you build. A binary already on the registry is never\n\
+replaced.\n\n\
+Examples:\n  \
+kpm bin push my-tool v0.1.2 target/release/my-tool\n  \
+kpm bin push my-tool v0.1.2 build/my-tool-linux --target x86_64-unknown-linux-gnu"
+    )]
+    Push {
+        #[arg(help = "The name of the package.")]
+        package: String,
+        #[arg(help = "The version to push.")]
+        version: String,
+        #[arg(help = "The path of the binary.")]
+        binary: PathBuf,
+        #[arg(
+            short = 't',
+            long,
+            value_enum,
+            help = "The machine the binary was built for. Omit for this machine's own."
+        )]
+        target: Option<TargetArg>,
         #[command(flatten)]
         remote: RemoteArgs,
     },

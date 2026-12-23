@@ -84,9 +84,9 @@ import kpm from '@kiokoio/kpm';
 
 ## Every call is synchronous
 
-Each function returns when its work is done; none returns a promise. A pull holds up the event loop for as long as the download takes, so nothing else in the process runs meanwhile.
+Each function returns when its work is done; none returns a promise. A pull or a push holds up the event loop for as long as the transfer takes, so nothing else in the process runs meanwhile.
 
-That is fine for scripts and command-line tools. In a server, do pulls in a [worker thread](https://nodejs.org/api/worker_threads.html) so requests keep being answered.
+That is fine for scripts and command-line tools. In a server, do them in a [worker thread](https://nodejs.org/api/worker_threads.html) so requests keep being answered.
 
 ## Versions
 
@@ -107,6 +107,39 @@ const kpm = require('@kiokoio/kpm');
 const output = execFileSync(kpm.yieldPath('my-tool'), ['--version'], { encoding: 'utf8' });
 console.log(output);
 ```
+
+## Bundles
+
+A [bundle](../getting-started/bundles.md) is a directory of files kept as one package. Pulling one gives its directory, and the other functions take the name of the file you want:
+
+```js
+const fs = require('node:fs');
+const kpm = require('@kiokoio/kpm');
+
+const directory = kpm.pullLatestBundle('my-files');
+console.log('pulled to', directory);
+
+const notes = kpm.yieldBundlePath('my-files', 'notes.txt');
+console.log(fs.readFileSync(notes, 'utf8'));
+
+process.exitCode = kpm.runBundleInheritedStdio('my-files', 'linux/convert', ['--help']);
+```
+
+When more than one file in the bundle has the name, the error lists their paths. Ask again with one of them, such as `linux/convert`. The names and paths are the ones in the `manifest.json` at the top of the directory.
+
+## Push
+
+[Pushing](../getting-started/push.md) puts a binary or a directory on the registry for others to pull. It needs the Artifact Registry Writer role.
+
+```js
+kpm.pushVersion('my-tool', 'v0.1.2', 'target/release/my-tool');
+kpm.pushVersion('my-tool', 'v0.1.2', 'build/my-tool-linux', {
+  target: 'x86_64-unknown-linux-gnu',
+});
+kpm.pushBundleVersion('my-files', 'v0.1.0', 'path/to/my-files');
+```
+
+Without `target`, the binary is taken to be built for the machine you are on. A version already on the registry is never replaced: pushing it again throws `AlreadyExistsError`.
 
 ## Errors
 
@@ -132,19 +165,20 @@ try {
 
 | Error | Means |
 |---|---|
-| `NotFoundError` | the profile, package, version or binary is not there |
-| `InvalidArgumentError` | a name is not valid |
+| `NotFoundError` | the profile, package, version, binary or file of a bundle is not there |
+| `InvalidArgumentError` | a name is not valid, or more than one file of a bundle has it |
 | `CredentialsError` | you are not signed in |
 | `RequestError` | the registry could not be reached, or refused the request |
 | `ChecksumError` | a download does not match its checksum |
-| `UnsupportedError` | there is no build for this machine, or nothing to pull |
+| `UnsupportedError` | there is no build for this machine, nothing to pull, a pulled bundle is missing files, or what is being pushed cannot be packed |
+| `AlreadyExistsError` | the version being pushed is already on the registry |
 | `StoreError` | the local store could not be read or written |
 
 A binary that runs and exits with a failure is not an error: `runInheritedStdio` returns its exit code.
 
 ## A store of your own
 
-Every function takes an options object last. Give `store` in it to keep binaries and profiles in a directory of your choosing, leaving the default store alone. This is how to try the wrapper, or test code that uses it, without touching anything real.
+Every function takes an options object last. Give `store` in it to keep binaries, bundles and profiles in a directory of your choosing, leaving the default store alone. This is how to try the wrapper, or test code that uses it, without touching anything real.
 
 This example needs no login and no registry. It puts a stand-in binary in a temporary store and runs it:
 
@@ -202,11 +236,21 @@ The functions that talk to a registry take `registryHost` and `token` together w
 | `listRemoteVersions(package)` | names the versions of a package | `kpm bin list-versions-remote` |
 | `pullLatest(package)` | pulls the newest version | `kpm bin pull-latest` |
 | `pullVersion(package, version)` | pulls one version | `kpm bin pull-version` |
+| `pushVersion(package, version, binary, { target })` | pushes a binary | `kpm bin push` |
 | `listLocalPackages()` | names the packages in the store | `kpm bin list-local` |
 | `listLocalVersions(package)` | names the local versions of a package | `kpm bin list-versions-local` |
 | `yieldPath(package, { version })` | gives the path of a binary | `kpm bin yield-path` |
 | `runInheritedStdio(package, args, { version })` | runs a binary and waits for it | `kpm bin run` |
 | `deletePackage(package, version)` | removes a version | `kpm bin delete` |
 | `createPackage(package, version)` | makes the directory of a version | `kpm bin create` |
+| `pullLatestBundle(package)` | pulls the newest version of a bundle | `kpm bundle pull-latest` |
+| `pullBundleVersion(package, version)` | pulls one version of a bundle | `kpm bundle pull-version` |
+| `pushBundleVersion(package, version, directory)` | pushes a directory as a version of a bundle | `kpm bundle push` |
+| `listLocalBundles()` | names the bundles in the store | `kpm bundle list-local` |
+| `listLocalBundleVersions(package)` | names the local versions of a bundle | `kpm bundle list-versions-local` |
+| `yieldBundlePath(package, file, { version })` | gives the path of a file of a bundle | `kpm bundle yield-path` |
+| `runBundleInheritedStdio(package, file, args, { version })` | runs a file of a bundle and waits for it | `kpm bundle run` |
+| `deleteBundle(package, version)` | removes a version of a bundle | `kpm bundle delete` |
+| `createBundle(package, version)` | makes the directory of a version of a bundle | `kpm bundle create` |
 
 The registry functions also take `profileName` in their options to use a profile that is not the selected one. The types in `index.d.ts` describe every option.

@@ -1,6 +1,6 @@
 # Install the Library
 
-kpm is also a dynamic library with a C interface, so a program can pull and run binaries itself. Anything the `kpm` command does, the library does: it is the same code underneath.
+kpm is also a dynamic library with a C interface, so a program can pull binaries and bundles, and run them, itself. Anything the `kpm` command does, the library does: it is the same code underneath.
 
 It comes as two files:
 

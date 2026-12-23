@@ -5,7 +5,7 @@ kpm reaches Google Artifact Registry as you. It does not have a login of its own
 ## What you need
 
 - **The gcloud CLI.** Install it from [Google's instructions](https://cloud.google.com/sdk/docs/install) if `gcloud --version` does not work.
-- **Access to the repository.** Your Google account needs permission to read it; the Artifact Registry Reader role is enough. Whoever owns the project grants this.
+- **Access to the repository.** Your Google account needs permission to read it; the Artifact Registry Reader role is enough, or Artifact Registry Writer if you will [push](push.md) too. Whoever owns the project grants this.
 
 ## Sign in
 

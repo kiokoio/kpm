@@ -78,7 +78,7 @@ pub unsafe extern "C" fn kpm_run_inherited_stdio_core(
 /// # Safety
 /// `out_exit_code` must be null or point at an `int32_t` that can be written until the call
 /// returns.
-unsafe fn give_exit_code(
+pub(crate) unsafe fn give_exit_code(
     out_exit_code: *mut i32,
     run: impl FnOnce() -> Result<ExitStatus, FfiError>,
 ) -> Result<(), FfiError> {
